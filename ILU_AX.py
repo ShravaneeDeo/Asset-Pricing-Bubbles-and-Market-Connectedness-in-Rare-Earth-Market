@@ -2,7 +2,7 @@ import yfinance as yf
 import pandas as pd 
 
 # Data Cleaning 
-# Create a ticker object for USA Rare Earth
+# Create a ticker object for Iluka Resources Limited
 ticker = yf.Ticker("ILU.AX")
 
 # Download 5 years of historical data
