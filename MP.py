@@ -4,11 +4,11 @@ import numpy as np
 import matplotlib.pyplot as plt 
 
 # Data Cleaning 
-# Create a ticker object for MP Materials Corp.
-ticker = "MP"
+# Create a ticker object for Iluka Resources Limited
+ticker = yf.Ticker("MP")
 
 # Download 5 years of historical data
-df = yf.download(ticker, period="5y", auto_adjust=True)
+df = ticker.history(period="5y")
 
 # Save as CSV
 df.to_csv("MP.csv")
@@ -17,31 +17,26 @@ df.to_csv("MP.csv")
 print("MP.csv saved successfully!")
 
 # Load the CSV
-df = pd.read_csv("MP.csv", index_col=0, parse_dates=True)
+df = pd.read_csv("MP.csv")
 
 # Inspect the first few rows
 print(df.head())
-print(df.shape) # number of rows and columns 
-print(df.columns) # see the column names 
 
 # Check column types and missing values
 print(df.info())
 
-df = df[~df.index.duplicated()]  # remove duplicate dates
+df["Date"] = pd.to_datetime(df["Date"], utc=True)
+df = df.set_index("Date")
+df = df[~df.index.duplicated()]
+#print(df.info()) #To check if changes have been made
 
+#To standardize column names
 df.columns = [col.strip().lower().replace(" ", "_") for col in df.columns]
-print("Columns after standardization:", df.columns)
+#print(df.isna().sum())
 
-# Identify numeric columns
-numeric_cols = ["open", "high", "low", "close", "volume"]
-existing_numeric_cols = [col for col in numeric_cols if col in df.columns]
-
-# Convert to numeric first
-for col in existing_numeric_cols:
-    df[col] = pd.to_numeric(df[col], errors='coerce')
-
-# Interpolate missing numeric values
-df[existing_numeric_cols] = df[existing_numeric_cols].interpolate(method="linear")
+#To check numeric columns
+numeric_cols = ["open", "high", "low", "close", "volume", "dividends", "stock_splits"]
+df[numeric_cols] = df[numeric_cols].interpolate(method="linear")
 
 #To check missing values
 print(df.isna().sum())
