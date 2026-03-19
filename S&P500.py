@@ -2,6 +2,7 @@ import yfinance as yf
 import pandas as pd
 import matplotlib.pyplot as plt
 import seaborn as sns
+import numpy as np
 
 # Data Cleaning 
 # Create a ticker object for S&P 500
@@ -44,3 +45,19 @@ print(df.isna().sum())
 df.to_csv("SP_cleaned.csv")
 print("Cleaned CSV saved!")
 print(df)
+
+#Exploratory Data Analysis
+
+#Calculate Returns
+df['log_return'] = np.log(df['close']/df['close'].shift(1))
+df_returns = df['log_return'].dropna()
+print(df_returns.head())
+print("Mean return:", df_returns.mean())
+print("Volatility:", df_returns.std())
+
+#Plot
+df['close'].plot(title="S&P500 Close Price")
+plt.show()
+
+df_returns.plot(title="S&P500 Daily Log Returns")
+plt.show()

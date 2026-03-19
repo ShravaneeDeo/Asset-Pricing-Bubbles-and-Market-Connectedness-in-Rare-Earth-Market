@@ -1,5 +1,7 @@
 import yfinance as yf
 import pandas as pd 
+import numpy as np
+import matplotlib.pyplot as plt 
 
 # Data Cleaning 
 # Create a ticker object for Lynas Rare Earths Limited
@@ -42,3 +44,19 @@ print(df.isna().sum())
 df.to_csv("LYC_cleaned.csv")
 print("Cleaned CSV saved!")
 print(df)
+
+#Exploratory Data Analysis
+
+#Calculate Returns
+df['log_return'] = np.log(df['close']/df['close'].shift(1))
+df_returns = df['log_return'].dropna()
+print(df_returns.head())
+print("Mean return:", df_returns.mean())
+print("Volatility:", df_returns.std())
+
+#Plot
+df['close'].plot(title="LYC Close Price")
+plt.show()
+
+df_returns.plot(title="LYC Daily Log Returns")
+plt.show()
