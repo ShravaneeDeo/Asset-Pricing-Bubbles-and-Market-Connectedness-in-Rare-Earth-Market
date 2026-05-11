@@ -106,3 +106,41 @@ sadf_stat = sadf(y, min_window)
 
 print("SADF statistic:", sadf_stat)
 #print("GSADF statistic:", gsadf_stat)
+
+# =========================
+# MONTE CARLO CRITICAL VALUES
+# =========================
+
+def simulate_sadf(T, min_window, n_sim=100):
+
+    simulated_stats = []
+
+    for sim in range(n_sim):
+
+        # random walk under null
+        eps = np.random.normal(0, 1, T)
+
+        y_sim = np.cumsum(eps)
+
+        stat = sadf(y_sim, min_window)
+
+        simulated_stats.append(stat)
+
+        print(f"Simulation {sim+1}/{n_sim}")
+
+    return simulated_stats
+
+simulated_stats = simulate_sadf(T, min_window, n_sim=100)
+
+cv_90 = np.percentile(simulated_stats, 90)
+cv_95 = np.percentile(simulated_stats, 95)
+cv_99 = np.percentile(simulated_stats, 99)
+
+print("90% CV:", cv_90)
+print("95% CV:", cv_95)
+print("99% CV:", cv_99)
+
+if sadf_stat > cv_95:
+    print("Evidence of bubble behavior detected.")
+else:
+    print("No significant bubble evidence.")

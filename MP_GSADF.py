@@ -135,7 +135,7 @@ def gsadf(series, min_window):
 
         # progress tracker
         if r2 % 50 == 0:
-            print(f"Processing r2 = {r2}/{T}")
+           print(f"Processing r2 = {r2}/{T}")
 
         # step size = 2 for speed optimization
         for r1 in range(0, r2 - min_window, 2):
@@ -168,3 +168,41 @@ print("Min window:", min_window)
 gsadf_stat = gsadf(y, min_window)
 
 print("GSADF statistic:", gsadf_stat)
+
+# =========================
+# MONTE CARLO CRITICAL VALUES
+# =========================
+
+def simulate_gsadf(T, min_window, n_sim=10):
+
+    simulated_stats = []
+
+    for sim in range(n_sim):
+
+        # random walk under null
+        eps = np.random.normal(0, 1, T)
+
+        y_sim = np.cumsum(eps)
+
+        stat = gsadf(y_sim, min_window)
+
+        simulated_stats.append(stat)
+
+        print(f"Simulation {sim+1}/{n_sim}")
+
+    return simulated_stats
+
+simulated_stats = simulate_gsadf(T, min_window, n_sim=10)
+
+cv_90 = np.percentile(simulated_stats, 90)
+cv_95 = np.percentile(simulated_stats, 95)
+cv_99 = np.percentile(simulated_stats, 99)
+
+print("90% CV:", cv_90)
+print("95% CV:", cv_95)
+print("99% CV:", cv_99)
+
+if gsadf_stat > cv_95:
+    print("Evidence of bubble behavior detected.")
+else:
+    print("No significant bubble evidence.")
