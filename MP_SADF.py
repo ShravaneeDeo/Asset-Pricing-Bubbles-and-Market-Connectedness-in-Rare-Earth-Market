@@ -111,7 +111,7 @@ print("SADF statistic:", sadf_stat)
 # MONTE CARLO CRITICAL VALUES
 # =========================
 
-def simulate_sadf(T, min_window, n_sim=100):
+def simulate_sadf(T, min_window, n_sim=200):
 
     simulated_stats = []
 
@@ -130,7 +130,7 @@ def simulate_sadf(T, min_window, n_sim=100):
 
     return simulated_stats
 
-simulated_stats = simulate_sadf(T, min_window, n_sim=100)
+simulated_stats = simulate_sadf(T, min_window, n_sim=200)
 
 cv_90 = np.percentile(simulated_stats, 90)
 cv_95 = np.percentile(simulated_stats, 95)

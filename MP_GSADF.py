@@ -76,7 +76,7 @@ y = np.log(df["close"]).dropna().values
 
 def adf_stat(series):
 
-    series = np.asarray(series)
+    series = np.asarray(series) 
 
     # avoid tiny windows
     if len(series) < 10:
@@ -173,7 +173,7 @@ print("GSADF statistic:", gsadf_stat)
 # MONTE CARLO CRITICAL VALUES
 # =========================
 
-def simulate_gsadf(T, min_window, n_sim=10):
+def simulate_gsadf(T, min_window, n_sim=20):
 
     simulated_stats = []
 
@@ -192,7 +192,7 @@ def simulate_gsadf(T, min_window, n_sim=10):
 
     return simulated_stats
 
-simulated_stats = simulate_gsadf(T, min_window, n_sim=10)
+simulated_stats = simulate_gsadf(T, min_window, n_sim=20)
 
 cv_90 = np.percentile(simulated_stats, 90)
 cv_95 = np.percentile(simulated_stats, 95)
