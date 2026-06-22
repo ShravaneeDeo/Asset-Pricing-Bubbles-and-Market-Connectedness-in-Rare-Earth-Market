@@ -11,7 +11,7 @@ library(dplyr)
 # 2. DOWNLOAD DATA (15 YEARS)
 # ============================================================
 
-getSymbols("MP", src = "yahoo", from = Sys.Date() - 365 * 15)
+getSymbols("MP", src = "yahoo", from = Sys.Date() - 365 * 5)
 
 mp <- data.frame(
   Date = as.Date(index(MP)),
