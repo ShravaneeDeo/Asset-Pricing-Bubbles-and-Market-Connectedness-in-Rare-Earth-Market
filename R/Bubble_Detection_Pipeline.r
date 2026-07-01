@@ -1,0 +1,310 @@
+library(quantmod)
+library(exuber)
+library(ggplot2)
+library(dplyr)
+library(zoo)
+
+source("R/Detect_Bubbles.R", encoding = "UTF-8")
+
+normalize_price_dates <- function(x) {
+  if (inherits(x, "Date")) {
+    dates <- x
+  } else if (inherits(x, c("POSIXct", "POSIXlt"))) {
+    dates <- as.Date(x)
+  } else if (is.numeric(x)) {
+    if (median(x, na.rm = TRUE) > 1000000) {
+      dates <- as.Date(as.POSIXct(x, origin = "1970-01-01", tz = "UTC"))
+    } else {
+      dates <- as.Date(x, origin = "1970-01-01")
+    }
+  } else {
+    dates <- as.Date(x)
+  }
+
+  if (any(is.na(dates))) {
+    stop("Date conversion produced NA values.")
+  }
+
+  min_year <- as.integer(format(min(dates), "%Y"))
+  max_year <- as.integer(format(max(dates), "%Y"))
+  current_year <- as.integer(format(Sys.Date(), "%Y"))
+
+  if (min_year < 1900 || max_year > current_year + 1) {
+    stop(
+      "Date conversion failed. Got dates from ",
+      as.character(min(dates)),
+      " to ",
+      as.character(max(dates)),
+      ". Check the Date column/index before running RADF."
+    )
+  }
+
+  dates
+}
+
+fetch_stock_data <- function(ticker,
+                             years = 5,
+                             frequency = c("daily", "weekly", "monthly"),
+                             save_csv = TRUE) {
+  frequency <- match.arg(frequency)
+  from_date <- Sys.Date() - 365 * years
+  env <- new.env()
+
+  getSymbols(
+    ticker,
+    src = "yahoo",
+    from = from_date,
+    env = env,
+    auto.assign = TRUE
+  )
+
+  raw <- env[[ticker]]
+
+  df <- data.frame(
+    Date = normalize_price_dates(index(raw)),
+    Close = as.numeric(Cl(raw))
+  )
+
+  df <- na.omit(df)
+
+  if (frequency == "weekly") {
+    df <- df %>%
+      mutate(Period = as.Date(cut(Date, breaks = "week"))) %>%
+      group_by(Period) %>%
+      slice_tail(n = 1) %>%
+      ungroup() %>%
+      select(Date, Close)
+  } else if (frequency == "monthly") {
+    df <- df %>%
+      mutate(Period = as.Date(cut(Date, breaks = "month"))) %>%
+      group_by(Period) %>%
+      slice_tail(n = 1) %>%
+      ungroup() %>%
+      select(Date, Close)
+  }
+
+  df$log_price <- log(df$Close)
+  df$log_return <- c(NA, diff(df$log_price))
+
+  attr(df, "ticker") <- ticker
+
+  if (save_csv) {
+    write.csv(
+      df,
+      paste0(gsub("\\.", "_", ticker), "_", frequency, ".csv"),
+      row.names = FALSE
+    )
+  }
+
+  df
+}
+
+choose_frequency <- function(frequency, years, max_daily_years = 8) {
+  frequency <- match.arg(frequency, c("auto", "daily", "weekly", "monthly"))
+
+  if (frequency != "auto") {
+    return(frequency)
+  }
+
+  if (years > max_daily_years) {
+    return("weekly")
+  }
+
+  "daily"
+}
+
+run_eda <- function(df) {
+  ticker <- attr(df, "ticker")
+
+  cat("\n--- EDA:", ticker, "---\n")
+  cat("Observations:", nrow(df), "\n")
+  cat("Start date  :", as.character(min(df$Date)), "\n")
+  cat("End date    :", as.character(max(df$Date)), "\n")
+  cat("Mean return :", mean(df$log_return, na.rm = TRUE), "\n")
+  cat("Volatility  :", sd(df$log_return, na.rm = TRUE), "\n")
+
+  print(
+    ggplot(df, aes(Date, Close)) +
+      geom_line(color = "steelblue") +
+      labs(
+        title = paste("Closing Price:", ticker),
+        x = NULL,
+        y = "Close"
+      ) +
+      theme_minimal()
+  )
+}
+
+get_radf_cv <- function(n_obs,
+                        nrep = 1000,
+                        seed = 42,
+                        cache_cv = TRUE,
+                        cache_dir = "R/cache") {
+  cache_file <- file.path(
+    cache_dir,
+    paste0("radf_cv_n", n_obs, "_nrep", nrep, "_seed", seed, ".rds")
+  )
+
+  if (cache_cv && file.exists(cache_file)) {
+    cat("Using cached RADF critical values:", cache_file, "\n")
+    return(readRDS(cache_file))
+  }
+
+  set.seed(seed)
+  cv <- radf_mc_cv(n = n_obs, nrep = nrep)
+
+  if (cache_cv) {
+    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+    saveRDS(cv, cache_file)
+  }
+
+  cv
+}
+
+run_radf_test <- function(df,
+                          nrep = 1000,
+                          seed = 42,
+                          cache_cv = TRUE,
+                          cache_dir = "R/cache") {
+  ticker <- attr(df, "ticker")
+  y <- na.omit(df$log_price)
+  n_obs <- length(y)
+
+  cat("\n============\n")
+  cat("SADF / GSADF:", ticker, "(T =", n_obs, ")\n")
+  cat("============\n")
+
+  radf_obj <- radf(y)
+
+  sadf_stat <- as.numeric(radf_obj$sadf)
+  gsadf_stat <- as.numeric(radf_obj$gsadf)
+
+  cat("SADF :", sadf_stat, "\n")
+  cat("GSADF:", gsadf_stat, "\n")
+
+  cv <- get_radf_cv(
+    n_obs = n_obs,
+    nrep = nrep,
+    seed = seed,
+    cache_cv = cache_cv,
+    cache_dir = cache_dir
+  )
+
+  sadf_cv <- extract_cv95(cv$sadf)
+  gsadf_cv <- extract_cv95(cv$gsadf)
+
+  sadf_cv <- if (length(sadf_cv)) tail(sadf_cv, 1) else NA_real_
+  gsadf_cv <- if (length(gsadf_cv)) tail(gsadf_cv, 1) else NA_real_
+
+  cat("\nSADF 95% CV :", sadf_cv)
+  cat("\nGSADF 95% CV:", gsadf_cv, "\n")
+
+  list(
+    radf_obj = radf_obj,
+    cv = cv,
+    sadf = sadf_stat,
+    gsadf = gsadf_stat,
+    sadf_cv95 = sadf_cv,
+    gsadf_cv95 = gsadf_cv
+  )
+}
+
+plot_bubbles <- function(df, bubbles, ticker = attr(df, "ticker")) {
+  p <- ggplot(df, aes(Date, Close)) +
+    geom_line(color = "steelblue") +
+    labs(
+      title = paste("Detected Bubble Periods:", ticker),
+      x = NULL,
+      y = "Close"
+    ) +
+    theme_minimal()
+
+  if (nrow(bubbles) > 0) {
+    p <- p +
+      geom_rect(
+        data = bubbles,
+        aes(
+          xmin = StartDate,
+          xmax = EndDate,
+          ymin = -Inf,
+          ymax = Inf
+        ),
+        fill = "red",
+        alpha = 0.2,
+        inherit.aes = FALSE
+      )
+  }
+
+  print(p)
+}
+
+run_bubble_pipeline <- function(ticker,
+                                years = 5,
+                                frequency = c("auto", "daily", "weekly", "monthly"),
+                                window = 10,
+                                persistence = 0.8,
+                                min_duration = NULL,
+                                nrep = 1000,
+                                seed = 42,
+                                max_daily_years = 8,
+                                cache_cv = TRUE,
+                                cache_dir = "R/cache",
+                                save_csv = TRUE) {
+  frequency <- choose_frequency(
+    frequency = frequency,
+    years = years,
+    max_daily_years = max_daily_years
+  )
+
+  if (years > max_daily_years && frequency == "daily") {
+    warning(
+      "Daily RADF/GSADF over long samples can be very slow or memory-heavy. ",
+      "Use frequency = 'weekly' for a faster long-horizon run."
+    )
+  }
+
+  cat("Data frequency:", frequency, "\n")
+
+  if (is.null(min_duration)) {
+    min_duration <- window
+  }
+
+  df <- fetch_stock_data(
+    ticker,
+    years = years,
+    frequency = frequency,
+    save_csv = save_csv
+  )
+  run_eda(df)
+
+  radf_res <- run_radf_test(
+    df,
+    nrep = nrep,
+    seed = seed,
+    cache_cv = cache_cv,
+    cache_dir = cache_dir
+  )
+
+  out <- detect_bubbles(
+    price_df = df,
+    radf_obj = radf_res$radf_obj,
+    cv = radf_res$cv,
+    window = window,
+    persistence = persistence,
+    min_duration = min_duration
+  )
+
+  cat("\n====================\n")
+  cat("BUBBLES\n")
+  cat("====================\n")
+  print(out$bubbles)
+
+  plot_bubbles(df, out$bubbles, ticker = ticker)
+
+  list(
+    data = df,
+    radf = radf_res,
+    bubbles = out$bubbles,
+    series = out$series
+  )
+}
