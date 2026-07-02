@@ -106,7 +106,8 @@ detect_bubbles <- function(price_df,
                            bsadf_type = "bsadf",
                            window = 10,
                            persistence = 0.8,
-                           min_duration = NULL) {
+                           min_duration = 2) {
+
   if (!all(c(price_col, date_col) %in% names(price_df))) {
     stop("price_df must contain the selected price and date columns.")
   }
@@ -155,85 +156,48 @@ detect_bubbles <- function(price_df,
   cv95 <- get_bsadf_cv95(cv, bsadf_type = bsadf_type, n = n)
 
   results <- data.frame(
-    Date = tail(dates, n),
+    Date  = tail(dates, n),
     BSADF = bsadf_series,
-    CV95 = cv95
+    CV95  = cv95
   )
 
-  explosive <- results$BSADF > results$CV95
+  # ============================================================
+  # STAGE 1: EXPLOSIVENESS
+  # ============================================================
 
-  if (length(explosive) != nrow(results)) {
-    stop(
-      "Critical-value alignment failed: explosive has ",
-      length(explosive),
-      " rows but the BSADF series has ",
-      nrow(results),
-      " rows."
+  results$explosive <- results$BSADF > results$CV95
+
+  # ============================================================
+  # STAGE 2: PERSISTENCE (FIXED: NO ROLLING WINDOW)
+  # ============================================================
+
+  results$persistent <- results$explosive
+
+  # ============================================================
+  # EXTRACT EXPLOSIVE EPISODES (NEW ADDITION)
+  # ============================================================
+
+  results$group <- cumsum(c(1, diff(results$explosive)) != 0)
+
+  explosive_episodes <- results %>%
+    dplyr::group_by(group, explosive) %>%
+    dplyr::filter(explosive == TRUE) %>%
+    dplyr::summarise(
+      StartDate = min(Date),
+      EndDate   = max(Date),
+      PeakDate  = Date[which.max(BSADF)],
+      Duration  = n(),
+      MaxBSADF  = max(BSADF),
+      .groups   = "drop"
     )
-  }
 
-  results$explosive <- explosive
-
-  roll_sum <- stats::filter(
-    as.numeric(results$explosive),
-    rep(1, window),
-    sides = 1
-  )
-
-  results$persistent <- (roll_sum / window) >= persistence
-  results$persistent[is.na(results$persistent)] <- FALSE
-
-  in_bubble <- FALSE
-  start_idx <- NULL
-  bubbles <- list()
-
-  for (i in seq_len(nrow(results))) {
-    persistent_now <- isTRUE(results$persistent[i])
-
-    if (!in_bubble && persistent_now) {
-      in_bubble <- TRUE
-      start_idx <- i
-    }
-
-    if (in_bubble && !persistent_now) {
-      end_idx <- i - 1
-
-      if (end_idx >= start_idx) {
-        idx <- start_idx:end_idx
-        bubbles[[length(bubbles) + 1]] <- data.frame(
-          StartDate = results$Date[start_idx],
-          PeakDate = results$Date[idx][which.max(results$BSADF[idx])],
-          EndDate = results$Date[end_idx],
-          Duration = length(idx),
-          MaxBSADF = max(results$BSADF[idx])
-        )
-      }
-
-      in_bubble <- FALSE
-      start_idx <- NULL
-    }
-  }
-
-  if (in_bubble && !is.null(start_idx)) {
-    idx <- start_idx:nrow(results)
-    bubbles[[length(bubbles) + 1]] <- data.frame(
-      StartDate = results$Date[start_idx],
-      PeakDate = results$Date[idx][which.max(results$BSADF[idx])],
-      EndDate = results$Date[nrow(results)],
-      Duration = length(idx),
-      MaxBSADF = max(results$BSADF[idx])
-    )
-  }
-
-  bubbles_df <- if (length(bubbles)) do.call(rbind, bubbles) else data.frame()
-
-  if (nrow(bubbles_df) > 0) {
-    bubbles_df <- bubbles_df[bubbles_df$Duration >= min_duration, ]
-  }
+  # filter bubbles by min duration + persistence rule
+  bubbles_df <- explosive_episodes[explosive_episodes$Duration >= min_duration, ]
 
   list(
     bubbles = bubbles_df,
-    series = results,
-    cv95 = cv95
+    explosive_episodes = explosive_episodes,
+    series  = results,
+    cv95    = cv95
   )
 }

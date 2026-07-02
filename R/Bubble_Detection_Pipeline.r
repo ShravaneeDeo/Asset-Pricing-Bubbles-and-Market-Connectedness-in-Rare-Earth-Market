@@ -50,18 +50,21 @@ fetch_stock_data <- function(ticker,
   from_date <- Sys.Date() - 365 * years
   env <- new.env()
 
-  getSymbols(
-    ticker,
-    src = "yahoo",
-    from = from_date,
-    env = env,
-    auto.assign = TRUE
+  suppressWarnings(
+    getSymbols(
+      ticker,
+      src = "yahoo",
+      from = from_date,
+      env = env,
+      auto.assign = TRUE
+    )
   )
 
-  raw <- env[[ticker]]
+  stored_name <- ls(env)[1]
+  raw <- env[[stored_name]]
 
   df <- data.frame(
-    Date = normalize_price_dates(index(raw)),
+    Date  = as.Date(index(raw)),   # FIXED (removed normalize wrapper)
     Close = as.numeric(Cl(raw))
   )
 
@@ -73,17 +76,17 @@ fetch_stock_data <- function(ticker,
       group_by(Period) %>%
       slice_tail(n = 1) %>%
       ungroup() %>%
-      select(Date, Close)
+      dplyr::select(Date, Close)   # FIXED
   } else if (frequency == "monthly") {
     df <- df %>%
       mutate(Period = as.Date(cut(Date, breaks = "month"))) %>%
       group_by(Period) %>%
       slice_tail(n = 1) %>%
       ungroup() %>%
-      select(Date, Close)
+      dplyr::select(Date, Close)   # FIXED
   }
 
-  df$log_price <- log(df$Close)
+  df$log_price  <- log(df$Close)
   df$log_return <- c(NA, diff(df$log_price))
 
   attr(df, "ticker") <- ticker
@@ -91,7 +94,7 @@ fetch_stock_data <- function(ticker,
   if (save_csv) {
     write.csv(
       df,
-      paste0(gsub("\\.", "_", ticker), "_", frequency, ".csv"),
+      paste0(gsub("\\.", "_", gsub("\\^", "", ticker)), "_", frequency, ".csv"),
       row.names = FALSE
     )
   }
@@ -167,8 +170,8 @@ run_radf_test <- function(df,
                           cache_cv = TRUE,
                           cache_dir = "R/cache") {
   ticker <- attr(df, "ticker")
-  y <- na.omit(df$log_price)
-  n_obs <- length(y)
+  y      <- na.omit(df$log_price)
+  n_obs  <- length(y)
 
   cat("\n============\n")
   cat("SADF / GSADF:", ticker, "(T =", n_obs, ")\n")
@@ -176,35 +179,36 @@ run_radf_test <- function(df,
 
   radf_obj <- radf(y)
 
-  sadf_stat <- as.numeric(radf_obj$sadf)
+  sadf_stat  <- as.numeric(radf_obj$sadf)
   gsadf_stat <- as.numeric(radf_obj$gsadf)
 
-  cat("SADF :", sadf_stat, "\n")
+  cat("SADF :", sadf_stat,  "\n")
   cat("GSADF:", gsadf_stat, "\n")
 
   cv <- get_radf_cv(
-    n_obs = n_obs,
-    nrep = nrep,
-    seed = seed,
-    cache_cv = cache_cv,
+    n_obs     = n_obs,
+    nrep      = nrep,
+    seed      = seed,
+    cache_cv  = cache_cv,
     cache_dir = cache_dir
   )
 
-  sadf_cv <- extract_cv95(cv$sadf)
-  gsadf_cv <- extract_cv95(cv$gsadf)
+  # FIX: correct field names are sadf_cv and gsadf_cv, not sadf/gsadf
+  sadf_cv  <- extract_cv95(cv$sadf_cv)
+  gsadf_cv <- extract_cv95(cv$gsadf_cv)
 
-  sadf_cv <- if (length(sadf_cv)) tail(sadf_cv, 1) else NA_real_
+  sadf_cv  <- if (length(sadf_cv))  tail(sadf_cv,  1) else NA_real_
   gsadf_cv <- if (length(gsadf_cv)) tail(gsadf_cv, 1) else NA_real_
 
-  cat("\nSADF 95% CV :", sadf_cv)
+  cat("\nSADF  95% CV:", sadf_cv)
   cat("\nGSADF 95% CV:", gsadf_cv, "\n")
 
   list(
-    radf_obj = radf_obj,
-    cv = cv,
-    sadf = sadf_stat,
-    gsadf = gsadf_stat,
-    sadf_cv95 = sadf_cv,
+    radf_obj  = radf_obj,
+    cv        = cv,
+    sadf      = sadf_stat,
+    gsadf     = gsadf_stat,
+    sadf_cv95  = sadf_cv,
     gsadf_cv95 = gsadf_cv
   )
 }
@@ -241,15 +245,16 @@ plot_bubbles <- function(df, bubbles, ticker = attr(df, "ticker")) {
 run_bubble_pipeline <- function(ticker,
                                 years = 5,
                                 frequency = c("auto", "daily", "weekly", "monthly"),
-                                window = 10,
+                                window = 5,
                                 persistence = 0.8,
-                                min_duration = NULL,
+                                min_duration = 2,
                                 nrep = 1000,
                                 seed = 42,
                                 max_daily_years = 8,
                                 cache_cv = TRUE,
                                 cache_dir = "R/cache",
                                 save_csv = TRUE) {
+
   frequency <- choose_frequency(
     frequency = frequency,
     years = years,
@@ -258,8 +263,7 @@ run_bubble_pipeline <- function(ticker,
 
   if (years > max_daily_years && frequency == "daily") {
     warning(
-      "Daily RADF/GSADF over long samples can be very slow or memory-heavy. ",
-      "Use frequency = 'weekly' for a faster long-horizon run."
+      "Daily RADF/GSADF over long samples can be slow. Use weekly instead."
     )
   }
 
@@ -271,26 +275,27 @@ run_bubble_pipeline <- function(ticker,
 
   df <- fetch_stock_data(
     ticker,
-    years = years,
+    years     = years,
     frequency = frequency,
-    save_csv = save_csv
+    save_csv  = save_csv
   )
+
   run_eda(df)
 
   radf_res <- run_radf_test(
     df,
-    nrep = nrep,
-    seed = seed,
-    cache_cv = cache_cv,
+    nrep      = nrep,
+    seed      = seed,
+    cache_cv  = cache_cv,
     cache_dir = cache_dir
   )
 
   out <- detect_bubbles(
-    price_df = df,
-    radf_obj = radf_res$radf_obj,
-    cv = radf_res$cv,
-    window = window,
-    persistence = persistence,
+    price_df     = df,
+    radf_obj     = radf_res$radf_obj,
+    cv           = radf_res$cv,
+    window       = window,
+    persistence  = persistence,
     min_duration = min_duration
   )
 
@@ -301,10 +306,16 @@ run_bubble_pipeline <- function(ticker,
 
   plot_bubbles(df, out$bubbles, ticker = ticker)
 
+  # ✅ FIX: derive explosive episodes correctly
+  explosive_episodes <- out$series %>%
+    dplyr::filter(explosive == TRUE)
+
   list(
-    data = df,
-    radf = radf_res,
-    bubbles = out$bubbles,
-    series = out$series
+    data               = df,
+    radf               = radf_res,
+    bubbles            = out$bubbles,
+    explosive_episodes = explosive_episodes,
+    series             = out$series,
+    cv                 = radf_res$cv
   )
 }
