@@ -4,7 +4,7 @@ library(ggplot2)
 library(dplyr)
 library(zoo)
 
-source("R/Detect_Bubbles.R", encoding = "UTF-8")
+source("R/01_Detect_Bubbles.R", encoding = "UTF-8")
 
 normalize_price_dates <- function(x) {
   if (inherits(x, "Date")) {

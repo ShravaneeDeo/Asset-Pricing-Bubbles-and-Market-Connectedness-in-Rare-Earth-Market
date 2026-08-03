@@ -1,4 +1,5 @@
-# SPGSCI BUBBLE ANALYSIS
+# SPGSCI / COMMODITY INDEX BUBBLE ANALYSIS
+
 gsci_result <- run_bubble_pipeline(
   ticker       = "GSG",
   years        = 10,
@@ -11,29 +12,12 @@ gsci_result <- run_bubble_pipeline(
   cache_cv     = TRUE
 )
 
+# Detected bubble episodes
 gsci_result$bubbles
+
+# SADF and GSADF statistics
 gsci_result$radf$sadf
 gsci_result$radf$gsadf
 
-explosive_episodes <- gsci_result$series %>%
-  filter(explosive == TRUE) %>%
-  arrange(Date) %>%
-  mutate(
-    gap    = c(0, diff(as.numeric(Date))),
-    new_ep = cumsum(gap > 14)
-  ) %>%
-  group_by(new_ep) %>%
-  summarise(
-    StartDate = min(Date),
-    PeakDate  = Date[which.max(BSADF)],
-    EndDate   = max(Date),
-    Duration  = n(),
-    MaxBSADF  = max(BSADF),
-    .groups   = "drop"
-  ) %>%
-  select(-new_ep) %>%
-  as.data.frame()   
-
-cat("\n====== EXPLOSIVE EPISODES ======\n")
-print(explosive_episodes)
-
+# All explosive episodes before minimum-duration filtering
+gsci_result$explosive_episodes

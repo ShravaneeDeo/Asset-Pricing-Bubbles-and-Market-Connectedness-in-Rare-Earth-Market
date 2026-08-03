@@ -26,7 +26,7 @@ cat("\nGSADF:", mp_result$radf$gsadf, "\n")
 # ============================================================
 
 china_result <- run_china_rare_earth_analysis(
-  file          = "C:\\Shravanee\\MS\\Thesis\\Python\\Thesis\\Rare Earth Price Index.csv",
+  file          = "Rare Earth Price Index.csv",
   date_col      = "date",
   price_col     = "Rare.Earth.Price.Index",
   start_date    = "2021-07-03",
@@ -50,11 +50,11 @@ cat("\nGSADF:", china_result$radf$gsadf, "\n")
 # Requires: china_result, lyc_result, remx_result
 # ============================================================
 
-source("c:\\Shravanee\\MS\\Thesis\\Python\\Thesis\\R\\Causality_Pipeline.r",
+source("R/04_Causality_Pipeline.r",
        encoding = "UTF-8")
 
 # ============================================================
-# REMX — Commodity Spillover Analysis
+# MP — Commodity Spillover Analysis
 # ============================================================
 
 mp_dy <- run_dy_pipeline(
@@ -63,7 +63,8 @@ mp_dy <- run_dy_pipeline(
   equity_label   = "MP",
   from           = as.Date("2021-01-01"),
   n_ahead        = 10,
-  rolling_window = 36
+  lag_max        = 2,
+  rolling_window = 48
 )
 
 cat("\n--- MP Spillover Table ---\n")
