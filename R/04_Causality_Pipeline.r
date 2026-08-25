@@ -66,7 +66,9 @@ fetch_fred_monthly <- function(ticker,
 build_dy_dataset <- function(commodity_df,
                              equity_df,
                              equity_label = "equity",
-                             from = as.Date("2016-01-01")) {
+                             from = as.Date("2016-01-01"),
+                             save_data = TRUE,
+                             data_dir = "dataset/processed") {
   cat("\nDownloading control variables...\n")
 
   sp500 <- fetch_control_monthly("SPY", from = from)
@@ -116,6 +118,15 @@ build_dy_dataset <- function(commodity_df,
 
   if (nrow(merged) < 40) {
     warning("Merged DY dataset is small. Consider fewer variables or a later start date.")
+  }
+
+  # ---- SAVE (processed merged DY dataset) ----
+  if (save_data) {
+    dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+    label_clean <- gsub("\\.", "_", gsub("\\^", "", equity_label))
+    file_path <- file.path(data_dir, paste0("dy_merged_", label_clean, ".csv"))
+    write.csv(merged, file_path, row.names = FALSE)
+    cat("Saved merged DY dataset to:", file_path, "\n")
   }
 
   merged
@@ -270,7 +281,8 @@ run_dy_rolling <- function(df,
                            window = 36,
                            n_ahead = 10,
                            lag_max = 6,
-                           step = 1) {
+                           step = 1,
+                           save_path = NULL) {
   cat("\n============================================================\n")
   cat("DIEBOLD-YILMAZ ROLLING CONNECTEDNESS\n")
   cat("============================================================\n")
@@ -340,6 +352,12 @@ run_dy_rolling <- function(df,
 
   print(p_tci)
 
+  # ---- SAVE ----
+  if (!is.null(save_path)) {
+    ggsave(save_path, plot = p_tci, width = 8, height = 5, dpi = 300)
+    cat("Saved rolling TCI plot to:", save_path, "\n")
+  }
+
   invisible(list(
     data = roll_df,
     plot = p_tci,
@@ -352,7 +370,8 @@ run_dy_rolling <- function(df,
 run_irf <- function(dy_static,
                     impulse_var = "commodity_ret",
                     response_var = NULL,
-                    n_ahead = 12) {
+                    n_ahead = 12,
+                    save_path = NULL) {
   if (is.null(response_var)) {
     all_vars <- names(dy_static$var_model$varresult)
     response_var <- all_vars[
@@ -377,6 +396,19 @@ run_irf <- function(dy_static,
     main = sprintf("IRF: %s shock -> %s response", impulse_var, response_var)
   )
 
+  # ---- SAVE ----
+  # NOTE: plot(irf_obj) uses BASE R graphics (not ggplot), so ggsave()
+  # does not work here. Re-render into a PNG device instead.
+  if (!is.null(save_path)) {
+    png(save_path, width = 8, height = 5, units = "in", res = 300)
+    plot(
+      irf_obj,
+      main = sprintf("IRF: %s shock -> %s response", impulse_var, response_var)
+    )
+    dev.off()
+    cat("Saved IRF plot to:", save_path, "\n")
+  }
+
   invisible(irf_obj)
 }
 
@@ -388,12 +420,30 @@ run_dy_pipeline <- function(commodity_df,
                             lag_max = 6,
                             rolling_window = 36,
                             run_rolling = TRUE,
-                            run_impulse_response = TRUE) {
+                            run_impulse_response = TRUE,
+                            save_plots = FALSE,
+                            plot_dir = "R/figures",
+                            save_data = TRUE,
+                            data_dir = "dataset/processed") {
+
+  # ---- SAVE: build plot file paths if save_plots = TRUE ----
+  if (save_plots) {
+    dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+    label_clean  <- gsub("\\.", "_", gsub("\\^", "", equity_label))
+    rolling_path <- file.path(plot_dir, paste0(label_clean, "_rolling_tci.png"))
+    irf_path     <- file.path(plot_dir, paste0(label_clean, "_irf.png"))
+  } else {
+    rolling_path <- NULL
+    irf_path     <- NULL
+  }
+
   df <- build_dy_dataset(
     commodity_df = commodity_df,
     equity_df = equity_df,
     equity_label = equity_label,
-    from = from
+    from = from,
+    save_data = save_data,
+    data_dir = data_dir
   )
 
   dy_static <- run_dy_static(
@@ -408,13 +458,18 @@ run_dy_pipeline <- function(commodity_df,
       df,
       window = rolling_window,
       n_ahead = n_ahead,
-      lag_max = lag_max
+      lag_max = lag_max,
+      save_path = rolling_path
     )
   }
 
   irf_obj <- NULL
   if (run_impulse_response) {
-    irf_obj <- run_irf(dy_static, impulse_var = "commodity_ret")
+    irf_obj <- run_irf(
+      dy_static,
+      impulse_var = "commodity_ret",
+      save_path = irf_path
+    )
   }
 
   list(

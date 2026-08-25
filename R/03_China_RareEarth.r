@@ -222,7 +222,9 @@ run_china_rare_earth_analysis <- function(file,
                                           window = 10,
                                           persistence = 0.8,
                                           min_duration = NULL,
-                                          equity_ticker = "LYC.AX") {
+                                          equity_ticker = "LYC.AX",
+                                          save_data = TRUE,
+                                          data_dir = "dataset/processed") {
 
   frequency <- match.arg(frequency)
 
@@ -234,6 +236,17 @@ run_china_rare_earth_analysis <- function(file,
     start_date = start_date,
     frequency = frequency
   )
+
+  # ---- SAVE (processed/cleaned China series) ----
+  if (save_data) {
+    dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+    file_path <- file.path(
+      data_dir,
+      paste0("china_rare_earth_", frequency, "_", equity_ticker, ".csv")
+    )
+    write.csv(price_df, file_path, row.names = FALSE)
+    cat("Saved processed China rare earth series to:", file_path, "\n")
+  }
 
   radf_result <- run_china_rare_earth_radf(
     price_df = price_df,
@@ -262,7 +275,7 @@ run_china_rare_earth_analysis <- function(file,
 # PLOTS
 # ============================================================
 
-plot_china_rare_earth_bubbles <- function(price_df, radf_result) {
+plot_china_rare_earth_bubbles <- function(price_df, radf_result, save_path = NULL) {
 
   bubble_df <- radf_result$bubbles %>%
     mutate(
@@ -270,7 +283,7 @@ plot_china_rare_earth_bubbles <- function(price_df, radf_result) {
       EndDate   = as.Date(EndDate)
     )
 
-  ggplot(price_df, aes(Date, price)) +
+  p <- ggplot(price_df, aes(Date, price)) +
     geom_line() +
     geom_rect(
       data = bubble_df,
@@ -289,11 +302,21 @@ plot_china_rare_earth_bubbles <- function(price_df, radf_result) {
       y = "Price"
     ) +
     theme_minimal()
+
+  print(p)
+
+  # ---- SAVE ----
+  if (!is.null(save_path)) {
+    ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
+    cat("Saved China rare earth bubble plot to:", save_path, "\n")
+  }
+
+  p
 }
 
 
 
-plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2) {
+plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2, save_path = NULL) {
 
   normalize <- function(x) 100 * x / x[1]
 
@@ -321,7 +344,7 @@ plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2)
       series2_norm = normalize(series2)
     )
 
-  ggplot(plot_df, aes(Month)) +
+  p <- ggplot(plot_df, aes(Month)) +
     geom_line(aes(y = series1_norm, colour = label1), linewidth = 0.8) +
     geom_line(aes(y = series2_norm, colour = label2), linewidth = 0.8) +
     labs(
@@ -331,4 +354,14 @@ plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2)
       colour = NULL
     ) +
     theme_minimal()
+
+  print(p)
+
+  # ---- SAVE ----
+  if (!is.null(save_path)) {
+    ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
+    cat("Saved normalized comparison plot to:", save_path, "\n")
+  }
+
+  p
 }

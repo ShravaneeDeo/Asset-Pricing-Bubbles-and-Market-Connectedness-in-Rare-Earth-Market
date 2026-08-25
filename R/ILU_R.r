@@ -11,7 +11,9 @@ ilu_result <- run_bubble_pipeline(
   min_duration = 2,
   nrep         = 2000,
   seed         = 42,
-  cache_cv     = TRUE
+  cache_cv     = TRUE,
+  save_plots   = TRUE, 
+  plot_dir = "R/Figures/ILU_figures"
 )
 
 cat("\n====== BUBBLES ======\n")
@@ -43,6 +45,12 @@ print(china_result$radf$bubbles)
 cat("\nSADF:", china_result$radf$sadf)
 cat("\nGSADF:", china_result$radf$gsadf, "\n")
 
+dir.create("R/Figures/ILU_figures", recursive = TRUE, showWarnings = FALSE)
+plot_china_rare_earth_bubbles(
+  price_df    = china_result$data,
+  radf_result = china_result$radf,
+  save_path   = "R/Figures/ILU_figures/china_rare_earth_bubbles.png"
+)
 
 # ============================================================
 # DIEBOLD-YILMAZ CAUSALITY ANALYSIS
@@ -63,7 +71,9 @@ ilu_dy <- run_dy_pipeline(
   from           = as.Date("2016-01-01"),
   n_ahead        = 10,
   lag_max        = 2,
-  rolling_window = 48
+  rolling_window = 48,
+  save_plots   = TRUE, 
+  plot_dir = "R/Figures/ILU_figures"
 )
 
 cat("\n--- ILU.AX Spillover Table ---\n")

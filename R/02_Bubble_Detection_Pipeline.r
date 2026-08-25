@@ -45,7 +45,8 @@ normalize_price_dates <- function(x) {
 fetch_stock_data <- function(ticker,
                              years = 5,
                              frequency = c("daily", "weekly", "monthly"),
-                             save_csv = TRUE) {
+                             save_csv = TRUE,
+                             save_dir = "dataset/raw") {
   frequency <- match.arg(frequency)
   from_date <- Sys.Date() - 365 * years
   env <- new.env()
@@ -91,12 +92,15 @@ fetch_stock_data <- function(ticker,
 
   attr(df, "ticker") <- ticker
 
+  # ---- SAVE (raw fetched data) ----
   if (save_csv) {
-    write.csv(
-      df,
-      paste0(gsub("\\.", "_", gsub("\\^", "", ticker)), "_", frequency, ".csv"),
-      row.names = FALSE
+    dir.create(save_dir, recursive = TRUE, showWarnings = FALSE)
+    file_path <- file.path(
+      save_dir,
+      paste0(gsub("\\.", "_", gsub("\\^", "", ticker)), "_", frequency, ".csv")
     )
+    write.csv(df, file_path, row.names = FALSE)
+    cat("Saved raw data to:", file_path, "\n")
   }
 
   df
@@ -116,7 +120,7 @@ choose_frequency <- function(frequency, years, max_daily_years = 8) {
   "daily"
 }
 
-run_eda <- function(df) {
+run_eda <- function(df, save_path = NULL) {
   ticker <- attr(df, "ticker")
 
   cat("\n--- EDA:", ticker, "---\n")
@@ -126,16 +130,22 @@ run_eda <- function(df) {
   cat("Mean return :", mean(df$log_return, na.rm = TRUE), "\n")
   cat("Volatility  :", sd(df$log_return, na.rm = TRUE), "\n")
 
-  print(
-    ggplot(df, aes(Date, Close)) +
-      geom_line(color = "steelblue") +
-      labs(
-        title = paste("Closing Price:", ticker),
-        x = NULL,
-        y = "Close"
-      ) +
-      theme_minimal()
-  )
+  p <- ggplot(df, aes(Date, Close)) +
+    geom_line(color = "steelblue") +
+    labs(
+      title = paste("Closing Price:", ticker),
+      x = NULL,
+      y = "Close"
+    ) +
+    theme_minimal()
+
+  print(p)
+
+  # ---- SAVE ----
+  if (!is.null(save_path)) {
+    ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
+    cat("Saved EDA plot to:", save_path, "\n")
+  }
 }
 
 get_radf_cv <- function(n_obs,
@@ -213,7 +223,7 @@ run_radf_test <- function(df,
   )
 }
 
-plot_bubbles <- function(df, bubbles, ticker = attr(df, "ticker")) {
+plot_bubbles <- function(df, bubbles, ticker = attr(df, "ticker"), save_path = NULL) {
   p <- ggplot(df, aes(Date, Close)) +
     geom_line(color = "steelblue") +
     labs(
@@ -240,6 +250,12 @@ plot_bubbles <- function(df, bubbles, ticker = attr(df, "ticker")) {
   }
 
   print(p)
+
+  # ---- SAVE ----
+  if (!is.null(save_path)) {
+    ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
+    cat("Saved bubble plot to:", save_path, "\n")
+  }
 }
 
 run_bubble_pipeline <- function(ticker,
@@ -253,7 +269,9 @@ run_bubble_pipeline <- function(ticker,
                                 max_daily_years = 8,
                                 cache_cv = TRUE,
                                 cache_dir = "R/cache",
-                                save_csv = TRUE) {
+                                save_csv = TRUE,
+                                save_plots = FALSE,
+                                plot_dir = "R/figures") {
 
   frequency <- choose_frequency(
     frequency = frequency,
@@ -280,7 +298,18 @@ run_bubble_pipeline <- function(ticker,
     save_csv  = save_csv
   )
 
-  run_eda(df)
+  # ---- SAVE: build file paths if save_plots = TRUE ----
+  if (save_plots) {
+    dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
+    ticker_clean <- gsub("\\.", "_", gsub("\\^", "", ticker))
+    eda_path    <- file.path(plot_dir, paste0(ticker_clean, "_eda.png"))
+    bubble_path <- file.path(plot_dir, paste0(ticker_clean, "_bubbles.png"))
+  } else {
+    eda_path    <- NULL
+    bubble_path <- NULL
+  }
+
+  run_eda(df, save_path = eda_path)
 
   radf_res <- run_radf_test(
     df,
@@ -304,7 +333,7 @@ run_bubble_pipeline <- function(ticker,
   cat("====================\n")
   print(out$bubbles)
 
-  plot_bubbles(df, out$bubbles, ticker = ticker)
+  plot_bubbles(df, out$bubbles, ticker = ticker, save_path = bubble_path)
 
   # ✅ FIX: derive explosive episodes correctly
   explosive_episodes <- out$series %>%

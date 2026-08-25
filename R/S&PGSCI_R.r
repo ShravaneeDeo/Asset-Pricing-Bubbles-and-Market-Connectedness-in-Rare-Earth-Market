@@ -9,7 +9,9 @@ gsci_result <- run_bubble_pipeline(
   min_duration = 2,
   nrep         = 2000,
   seed         = 42,
-  cache_cv     = TRUE
+  cache_cv     = TRUE,
+  save_plots   = TRUE,
+  plot_dir     = "R/Figures/GSG_figures"
 )
 
 # Detected bubble episodes
