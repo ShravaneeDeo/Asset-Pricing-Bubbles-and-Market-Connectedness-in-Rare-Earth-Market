@@ -1,62 +1,76 @@
+# ============================================================
+# ILUKA RESOURCES (ILU.AX)
+# ============================================================
+
 import yfinance as yf
-import pandas as pd 
+import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt 
+import matplotlib.pyplot as plt
+import os
 
-# Data Cleaning 
-# Create a ticker object for Iluka Resources Limited
+# Directories
+data_dir = "Python/Data/ILU"
+fig_dir = "Python/Figures/ILU"
+
+os.makedirs(data_dir, exist_ok=True)
+os.makedirs(fig_dir, exist_ok=True)
+
+# Download data
 ticker = yf.Ticker("ILU.AX")
+df = ticker.history(period="10y")
 
-# Download 5 years of historical data
-df = ticker.history(period="5y")
+# Save raw data
+df.to_csv(os.path.join(data_dir, "ILU.csv"))
 
-# Save as CSV
-df.to_csv("ILU.csv")
+# Load data
+df = pd.read_csv(os.path.join(data_dir, "ILU.csv"))
 
-# Print confirmation
-print("ILU.csv saved successfully!")
-
-# Load the CSV
-df = pd.read_csv("ILU.csv")
-
-# Inspect the first few rows
+# Inspect
 print(df.head())
-
-# Check column types and missing values
 print(df.info())
 
+# Clean dates
 df["Date"] = pd.to_datetime(df["Date"], utc=True)
 df = df.set_index("Date")
 df = df[~df.index.duplicated()]
-#print(df.info()) #To check if changes have been made
 
-#To standardize column names
+# Standardize column names
 df.columns = [col.strip().lower().replace(" ", "_") for col in df.columns]
-#print(df.isna().sum())
 
-#To check numeric columns
-numeric_cols = ["open", "high", "low", "close", "volume", "dividends", "stock_splits"]
+# Interpolate numeric columns
+numeric_cols = ["open", "high", "low", "close", "volume",
+                "dividends", "stock_splits"]
+
 df[numeric_cols] = df[numeric_cols].interpolate(method="linear")
 
-#To check missing values
 print(df.isna().sum())
 
-df.to_csv("ILU_cleaned.csv")
-print("Cleaned CSV saved!")
-print(df)
+# Calculate log returns
+df["log_return"] = np.log(df["close"] / df["close"].shift(1))
+df_returns = df["log_return"].dropna()
 
-#Exploratory Data Analysis
-
-#Calculate Returns
-df['log_return'] = np.log(df['close']/df['close'].shift(1))
-df_returns = df['log_return'].dropna()
-print(df_returns.head())
 print("Mean return:", df_returns.mean())
 print("Volatility:", df_returns.std())
 
-#Plot
-df['close'].plot(title="ILU Close Price")
+# Save cleaned data
+df.to_csv(os.path.join(data_dir, "ILU_cleaned.csv"))
+
+# Price plot
+plt.figure(figsize=(10, 5))
+df["close"].plot()
+plt.title("ILU Close Price")
+plt.xlabel("Date")
+plt.ylabel("Price")
+plt.tight_layout()
+plt.savefig(os.path.join(fig_dir, "ILU_close_price.png"), dpi=300)
 plt.show()
 
-df_returns.plot(title="ILU Daily Log Returns")
+# Return plot
+plt.figure(figsize=(10, 5))
+df_returns.plot()
+plt.title("ILU Daily Log Returns")
+plt.xlabel("Date")
+plt.ylabel("Log Return")
+plt.tight_layout()
+plt.savefig(os.path.join(fig_dir, "ILU_daily_log_returns.png"), dpi=300)
 plt.show()

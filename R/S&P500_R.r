@@ -1,7 +1,7 @@
 # SP500 BUBBLE ANALYSIS
 
 sp500_result <- run_bubble_pipeline(
-  ticker       = "SPY",
+  ticker       = "^GSPC",
   years        = 10,
   frequency    = "weekly",
   window       = 5,
@@ -11,7 +11,7 @@ sp500_result <- run_bubble_pipeline(
   seed         = 42,
   cache_cv     = TRUE,
   save_plots   = TRUE,
-  plot_dir     = "R/Figures/SPY_figures"
+  plot_dir     = "R/Figures/SP500_figures"
 )
 
 # Bubble episodes detected by GSADF

@@ -1,7 +1,7 @@
 # SPGSCI / COMMODITY INDEX BUBBLE ANALYSIS
 
 gsci_result <- run_bubble_pipeline(
-  ticker       = "GSG",
+  ticker       = "^SPGSCI",
   years        = 10,
   frequency    = "weekly",
   window       = 5,
@@ -11,7 +11,7 @@ gsci_result <- run_bubble_pipeline(
   seed         = 42,
   cache_cv     = TRUE,
   save_plots   = TRUE,
-  plot_dir     = "R/Figures/GSG_figures"
+  plot_dir     = "R/Figures/SPGSCI_figures"
 )
 
 # Detected bubble episodes

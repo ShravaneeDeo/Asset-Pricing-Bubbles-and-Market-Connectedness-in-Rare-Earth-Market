@@ -1,3 +1,9 @@
+# ============================================================
+# 03_China_RareEarth.r
+# China Rare Earth Price Index:
+# EDA + RADF Bubble Detection + Granger Causality
+# ============================================================
+
 library(readxl)
 library(dplyr)
 library(ggplot2)
@@ -62,7 +68,33 @@ read_china_rare_earth_prices <- function(file,
     )
 }
 
+# ============================================================
+# EDA: CHINA RARE EARTH PRICE INDEX
+# ============================================================
 
+run_china_rare_earth_eda <- function(price_df,
+                                     frequency = "weekly") {
+
+  # Remove missing returns
+  returns <- price_df$log_return
+  returns <- returns[is.finite(returns)]
+
+  cat("\n--- EDA: China Rare Earth Price Index ---\n")
+  cat("Data frequency:", frequency, "\n")
+  cat("Observations:", nrow(price_df), "\n")
+  cat("Start date  :", as.character(min(price_df$Date, na.rm = TRUE)), "\n")
+  cat("End date    :", as.character(max(price_df$Date, na.rm = TRUE)), "\n")
+  cat("Mean return :", mean(returns, na.rm = TRUE), "\n")
+  cat("Volatility  :", sd(returns, na.rm = TRUE), "\n")
+
+  invisible(list(
+    observations = nrow(price_df),
+    start_date = min(price_df$Date, na.rm = TRUE),
+    end_date = max(price_df$Date, na.rm = TRUE),
+    mean_return = mean(returns, na.rm = TRUE),
+    volatility = sd(returns, na.rm = TRUE)
+  ))
+}
 
 # ============================================================
 # RADF BUBBLE DETECTION
@@ -237,6 +269,51 @@ run_china_rare_earth_analysis <- function(file,
     frequency = frequency
   )
 
+  # ---- EDA ----
+  eda_result <- run_china_rare_earth_eda(
+  price_df = price_df,
+  frequency = frequency
+)
+
+cat("\n--- EDA: China Rare Earth Price Index ---\n")
+
+cat("Data frequency: weekly\n")
+
+cat(
+  "Observations:",
+  nrow(price_df),
+  "\n"
+)
+
+cat(
+  "Start date  :",
+  as.character(min(price_df$Date, na.rm = TRUE)),
+  "\n"
+)
+
+cat(
+  "End date    :",
+  as.character(max(price_df$Date, na.rm = TRUE)),
+  "\n"
+)
+
+# Calculate returns
+china_returns <- price_df %>%
+  filter(is.finite(log_return)) %>%
+  pull(log_return)
+
+cat(
+  "Mean return :",
+  mean(china_returns, na.rm = TRUE),
+  "\n"
+)
+
+cat(
+  "Volatility  :",
+  sd(china_returns, na.rm = TRUE),
+  "\n"
+)
+
   # ---- SAVE (processed/cleaned China series) ----
   if (save_data) {
     dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
@@ -363,5 +440,24 @@ plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2,
     cat("Saved normalized comparison plot to:", save_path, "\n")
   }
 
-  p
+  
 }
+
+# ============================================================
+# RUN EDA ONLY
+# ============================================================
+
+
+china_price_df <- read_china_rare_earth_prices(
+  file = "Rare Earth Price Index.csv",
+  date_col = "date",
+  price_col = "Rare.Earth.Price.Index",
+  sheet = 1,
+  start_date = "2016-01-01",
+  frequency = "weekly"
+)
+
+run_china_rare_earth_eda(
+  price_df = china_price_df,
+  frequency = "weekly"
+)

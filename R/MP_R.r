@@ -83,3 +83,17 @@ print(round(mp_dy$static$net, 2))
 
 cat("\n--- MP Total Connectedness Index ---\n")
 cat(round(mp_dy$static$tci, 2), "%\n")
+
+# ============================================================
+# MP — Bubble-Spillover Overlap Analysis
+# ============================================================
+source("R/07_BubbleSpillover_Overlap.R", encoding = "UTF-8")
+
+mp_overlap <- run_bubble_spillover_overlap(
+  equity_result = mp_result,
+  china_result  = china_result,
+  dy_result     = mp_dy,
+  equity_label  = "MP",
+  save_plots    = TRUE,
+  plot_dir      = "R/Figures/MP_figures"
+)

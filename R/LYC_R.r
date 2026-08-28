@@ -83,3 +83,17 @@ print(round(lyc_dy$static$net, 2))
 
 cat("\n--- LYC Total Connectedness Index ---\n")
 cat(round(lyc_dy$static$tci, 2), "%\n")
+
+# ============================================================
+# LYC — Bubble-Spillover Overlap Analysis
+# ============================================================
+source("R/07_BubbleSpillover_Overlap.R", encoding = "UTF-8")
+
+lyc_overlap <- run_bubble_spillover_overlap(
+  equity_result = lyc_result,
+  china_result  = china_result,
+  dy_result     = lyc_dy,
+  equity_label  = "LYC.AX",
+  save_plots    = TRUE,
+  plot_dir      = "R/Figures/LYC_figures"
+)

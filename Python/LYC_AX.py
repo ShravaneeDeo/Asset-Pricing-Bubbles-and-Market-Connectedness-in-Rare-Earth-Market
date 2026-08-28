@@ -1,62 +1,151 @@
-import yfinance as yf
-import pandas as pd 
-import numpy as np
-import matplotlib.pyplot as plt 
+# ============================================================
+# LYNAS RARE EARTHS (LYC.AX)
+# ============================================================
 
-# Data Cleaning 
-# Create a ticker object for Lynas Rare Earths Limited
+import yfinance as yf
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+
+# Directories
+data_dir = "Python/Data/LYC"
+fig_dir = "Python/Figures/LYC"
+
+os.makedirs(data_dir, exist_ok=True)
+os.makedirs(fig_dir, exist_ok=True)
+
+# ============================================================
+# DOWNLOAD DATA
+# ============================================================
+
 ticker = yf.Ticker("LYC.AX")
 
-# Download 5 years of historical data
-df = ticker.history(period="5y")
+# Download 10 years of historical data
+df = ticker.history(period="10y")
 
-# Save as CSV
-df.to_csv("LYC.csv")
+# Save raw data
+df.to_csv(os.path.join(data_dir, "LYC.csv"))
 
-# Print confirmation
 print("LYC.csv saved successfully!")
 
-# Load the CSV
-df = pd.read_csv("LYC.csv")
+# ============================================================
+# LOAD DATA
+# ============================================================
 
-# Inspect the first few rows
+df = pd.read_csv(os.path.join(data_dir, "LYC.csv"))
+
+# Inspect data
 print(df.head())
-
-# Check column types and missing values
 print(df.info())
 
+# ============================================================
+# DATA CLEANING
+# ============================================================
+
 df["Date"] = pd.to_datetime(df["Date"], utc=True)
+
 df = df.set_index("Date")
+
+# Remove duplicate dates
 df = df[~df.index.duplicated()]
-#print(df.info()) #To check if changes have been made
 
-#To standardize column names
-df.columns = [col.strip().lower().replace(" ", "_") for col in df.columns]
-#print(df.isna().sum())
+# Standardize column names
+df.columns = [
+    col.strip().lower().replace(" ", "_")
+    for col in df.columns
+]
 
-#To check numeric columns
-numeric_cols = ["open", "high", "low", "close", "volume", "dividends", "stock_splits"]
-df[numeric_cols] = df[numeric_cols].interpolate(method="linear")
+# Numeric columns
+numeric_cols = [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "dividends",
+    "stock_splits"
+]
 
-#To check missing values
+# Interpolate missing values
+df[numeric_cols] = df[numeric_cols].interpolate(
+    method="linear"
+)
+
+# Check missing values
 print(df.isna().sum())
 
-df.to_csv("LYC_cleaned.csv")
-print("Cleaned CSV saved!")
-print(df)
+# ============================================================
+# CALCULATE LOG RETURNS
+# ============================================================
 
-#Exploratory Data Analysis
+df["log_return"] = np.log(
+    df["close"] / df["close"].shift(1)
+)
 
-#Calculate Returns
-df['log_return'] = np.log(df['close']/df['close'].shift(1))
-df_returns = df['log_return'].dropna()
+df_returns = df["log_return"].dropna()
+
 print(df_returns.head())
+
 print("Mean return:", df_returns.mean())
 print("Volatility:", df_returns.std())
 
-#Plot
-df['close'].plot(title="LYC Close Price")
+# ============================================================
+# SAVE CLEANED DATA
+# ============================================================
+
+df.to_csv(
+    os.path.join(data_dir, "LYC_cleaned.csv")
+)
+
+print("Cleaned LYC CSV saved!")
+
+# ============================================================
+# PLOT: LYC CLOSE PRICE
+# ============================================================
+
+plt.figure(figsize=(10, 5))
+
+df["close"].plot()
+
+plt.title("LYC Close Price")
+plt.xlabel("Date")
+plt.ylabel("Price")
+
+plt.tight_layout()
+
+plt.savefig(
+    os.path.join(
+        fig_dir,
+        "LYC_close_price.png"
+    ),
+    dpi=300
+)
+
 plt.show()
 
-df_returns.plot(title="LYC Daily Log Returns")
+# ============================================================
+# PLOT: LYC DAILY LOG RETURNS
+# ============================================================
+
+plt.figure(figsize=(10, 5))
+
+df_returns.plot()
+
+plt.title("LYC Daily Log Returns")
+plt.xlabel("Date")
+plt.ylabel("Log Return")
+
+plt.tight_layout()
+
+plt.savefig(
+    os.path.join(
+        fig_dir,
+        "LYC_daily_log_returns.png"
+    ),
+    dpi=300
+)
+
 plt.show()
+
+print("LYC figures saved to:", fig_dir)

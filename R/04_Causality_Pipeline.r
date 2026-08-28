@@ -71,9 +71,11 @@ build_dy_dataset <- function(commodity_df,
                              data_dir = "dataset/processed") {
   cat("\nDownloading control variables...\n")
 
-  sp500 <- fetch_control_monthly("SPY", from = from)
-  gsci <- fetch_control_monthly("GSG", from = from)
-  metals <- fetch_fred_monthly("PMETAINDEXM", from = from)
+  sp500 <- fetch_control_monthly("^GSPC", from = from)
+
+gsci <- fetch_control_monthly("^SPGSCI", from = from)
+
+metals <- fetch_fred_monthly("PMETAINDEXM", from = from)
 
   commodity_monthly <- commodity_df %>%
     mutate(Month = as.Date(cut(Date, "month"))) %>%

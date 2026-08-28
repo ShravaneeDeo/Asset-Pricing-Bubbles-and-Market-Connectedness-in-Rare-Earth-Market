@@ -1,63 +1,66 @@
+# ============================================================
+# S&P GSCI (^SPGSCI)
+# ============================================================
+
 import yfinance as yf
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 import numpy as np
+import matplotlib.pyplot as plt
+import os
 
-# Data Cleaning 
-# Create a ticker object for S&P GSCI
+data_dir = "Python/Data/GSCI"
+fig_dir = "Python/Figures/GSCI"
+
+os.makedirs(data_dir, exist_ok=True)
+os.makedirs(fig_dir, exist_ok=True)
+
 ticker = yf.Ticker("^SPGSCI")
-
-# Download 5 years of historical data
 df = ticker.history(period="5y")
 
-# Save as CSV
-df.to_csv("Com.csv")
+df.to_csv(os.path.join(data_dir, "GSCI.csv"))
 
-# Print confirmation
-print("Com.csv saved successfully!")
+df = pd.read_csv(os.path.join(data_dir, "GSCI.csv"))
 
-# Load the CSV
-df = pd.read_csv("Com.csv")
-
-# Inspect the first few rows
 print(df.head())
-
-# Check column types and missing values
 print(df.info())
 
 df["Date"] = pd.to_datetime(df["Date"], utc=True)
 df = df.set_index("Date")
 df = df[~df.index.duplicated()]
-#print(df.info()) #To check if changes have been made
 
-#To standardize column names
 df.columns = [col.strip().lower().replace(" ", "_") for col in df.columns]
-#print(df.isna().sum())
 
-#To check numeric columns
-numeric_cols = ["open", "high", "low", "close", "volume", "dividends", "stock_splits"]
+numeric_cols = ["open", "high", "low", "close", "volume",
+                "dividends", "stock_splits"]
+
 df[numeric_cols] = df[numeric_cols].interpolate(method="linear")
 
-#To check missing values
 print(df.isna().sum())
 
-df.to_csv("Com_cleaned.csv")
-print("Cleaned CSV saved!")
-print(df)
+df["log_return"] = np.log(df["close"] / df["close"].shift(1))
+df_returns = df["log_return"].dropna()
 
-#Exploratory Data Analysis
-
-#Calculate Returns
-df['log_return'] = np.log(df['close']/df['close'].shift(1))
-df_returns = df['log_return'].dropna()
-print(df_returns.head())
 print("Mean return:", df_returns.mean())
 print("Volatility:", df_returns.std())
 
-#Plot
-df['close'].plot(title="S&PGSCI Close Price")
+df.to_csv(os.path.join(data_dir, "GSCI_cleaned.csv"))
+
+# Price plot
+plt.figure(figsize=(10, 5))
+df["close"].plot()
+plt.title("S&P GSCI Close Price")
+plt.xlabel("Date")
+plt.ylabel("Index Level")
+plt.tight_layout()
+plt.savefig(os.path.join(fig_dir, "GSCI_close_price.png"), dpi=300)
 plt.show()
 
-df_returns.plot(title="S&PGSCI Daily Log Returns")
+# Return plot
+plt.figure(figsize=(10, 5))
+df_returns.plot()
+plt.title("S&P GSCI Daily Log Returns")
+plt.xlabel("Date")
+plt.ylabel("Log Return")
+plt.tight_layout()
+plt.savefig(os.path.join(fig_dir, "GSCI_daily_log_returns.png"), dpi=300)
 plt.show()

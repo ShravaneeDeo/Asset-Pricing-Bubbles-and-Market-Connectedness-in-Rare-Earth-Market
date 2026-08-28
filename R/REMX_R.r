@@ -83,3 +83,17 @@ print(round(remx_dy$static$net, 2))
 
 cat("\n--- REMX Total Connectedness Index ---\n")
 cat(round(remx_dy$static$tci, 2), "%\n")
+
+# ============================================================
+# REMX — Bubble-Spillover Overlap Analysis
+# ============================================================
+source("R/07_BubbleSpillover_Overlap.R", encoding = "UTF-8")
+
+remx_overlap <- run_bubble_spillover_overlap(
+  equity_result = remx_result,
+  china_result  = china_result,
+  dy_result     = remx_dy,
+  equity_label  = "REMX",
+  save_plots    = TRUE,
+  plot_dir      = "R/Figures/REMX_figures"
+)

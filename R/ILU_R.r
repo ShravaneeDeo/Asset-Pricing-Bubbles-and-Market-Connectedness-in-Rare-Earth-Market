@@ -84,3 +84,17 @@ print(round(ilu_dy$static$net, 2))
 
 cat("\n--- ILU.AX Total Connectedness Index ---\n")
 cat(round(ilu_dy$static$tci, 2), "%\n")
+
+# ============================================================
+# ILU — Bubble-Spillover Overlap Analysis
+# ============================================================
+source("R/07_BubbleSpillover_Overlap.R", encoding = "UTF-8")
+
+ilu_overlap <- run_bubble_spillover_overlap(
+  equity_result = ilu_result,
+  china_result  = china_result,
+  dy_result     = ilu_dy,
+  equity_label  = "ILU.AX",
+  save_plots    = TRUE,
+  plot_dir      = "R/Figures/ILU_figures"
+)
