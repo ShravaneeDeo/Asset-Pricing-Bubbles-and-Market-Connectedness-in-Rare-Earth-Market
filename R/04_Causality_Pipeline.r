@@ -1,3 +1,5 @@
+# 04. Causality Pipeline: Diebold-Yilmaz connectedness analysis of commodity and equity returns.
+
 library(dplyr)
 library(quantmod)
 library(vars)
@@ -8,25 +10,26 @@ library(zoo)
 fetch_control_monthly <- function(ticker,
                                   from = as.Date("2016-01-01"),
                                   src = "yahoo") {
-  env <- new.env()
-
-  suppressWarnings(
-    getSymbols(
-      ticker,
-      src = src,
-      from = from,
-      env = env,
-      auto.assign = TRUE
-    )
-  )
-
-  stored <- ls(env)[1]
-  raw <- env[[stored]]
-
-  data.frame(
-    Date = as.Date(index(raw)),
-    Close = as.numeric(Cl(raw))
-  ) %>%
+  # [ISS-01]/[ISS-07] 04_Causality_Pipeline.r - Before (original lines 11-29):
+  # BS: Use the same exchange-local Yahoo reader for control prices before monthly aggregation.
+  # env <- new.env() # REMOVED
+  # suppressWarnings( # REMOVED
+  # getSymbols( # REMOVED
+  # ticker, # REMOVED
+  # src = src, # REMOVED
+  # from = from, # REMOVED
+  # env = env, # REMOVED
+  # auto.assign = TRUE # REMOVED
+  # ) # REMOVED
+  # ) # REMOVED
+  # stored <- ls(env)[1] # REMOVED
+  # raw <- env[[stored]] # REMOVED
+  # data.frame( # REMOVED
+  # Date = as.Date(index(raw)), # REMOVED
+  # Close = as.numeric(Cl(raw)) # REMOVED
+  # ) %>% # REMOVED
+  if (src != "yahoo") stop("fetch_control_monthly currently supports Yahoo prices only.") # ADDED
+  fetch_yahoo_prices(ticker, from = from) %>% # ADDED
     na.omit() %>%
     mutate(Month = as.Date(cut(Date, "month"))) %>%
     group_by(Month) %>%
@@ -46,7 +49,10 @@ fetch_fred_monthly <- function(ticker,
   raw <- get(ticker)
 
   data.frame(
-    Date = as.Date(index(raw)),
+    # [ISS-07] 04_Causality_Pipeline.r - Before (original lines 49):
+    # BS: Call zoo::index explicitly so exuber::index cannot change the FRED date conversion.
+    # Date = as.Date(index(raw)), # MODIFIED
+    Date = as.Date(zoo::index(raw)), # MODIFIED
     value = as.numeric(raw)
   ) %>%
     na.omit() %>%
@@ -76,6 +82,14 @@ build_dy_dataset <- function(commodity_df,
 gsci <- fetch_control_monthly("^SPGSCI", from = from)
 
 metals <- fetch_fred_monthly("PMETAINDEXM", from = from)
+  # [ISS-02] 04_Causality_Pipeline.r - Before (after original line 78):
+  # BS: Use retained daily equity and commodity inputs so monthly returns include the actual month-end observations.
+
+  # Monthly models must use actual month-end observations from daily inputs.
+  commodity_daily <- attr(commodity_df, "daily_data") # ADDED
+  if (!is.null(commodity_daily)) commodity_df <- commodity_daily # ADDED
+  equity_daily <- attr(equity_df, "daily_data") # ADDED
+  if (!is.null(equity_daily)) equity_df <- equity_daily # ADDED
 
   commodity_monthly <- commodity_df %>%
     mutate(Month = as.Date(cut(Date, "month"))) %>%

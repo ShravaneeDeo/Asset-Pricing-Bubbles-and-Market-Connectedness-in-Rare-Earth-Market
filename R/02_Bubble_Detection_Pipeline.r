@@ -1,3 +1,5 @@
+# 02. Bubble detection pipeline: fetch data, run RADF/GSADF, detect bubbles, and plot results.
+
 library(quantmod)
 library(exuber)
 library(ggplot2)
@@ -42,6 +44,40 @@ normalize_price_dates <- function(x) {
   dates
 }
 
+# [ISS-01] 02_Bubble_Detection_Pipeline.r - Before (after original line 44):
+# BS: Add a Yahoo reader that converts timestamps in the exchange time zone before extracting dates, with optional frozen inputs for reproducible checks.
+fetch_yahoo_prices <- function(ticker, from, to = Sys.Date() + 1) { # ADDED
+  # Yahoo timestamps must be converted in the exchange's time zone before
+  # truncating to Date; quantmod's daily conversion can lose the Sydney date.
+  cache_dir <- Sys.getenv("THESIS_YAHOO_CACHE", "") # ADDED
+  if (nzchar(cache_dir)) { # ADDED
+    cache_file <- file.path(cache_dir, paste0(gsub("\\.", "_", gsub("\\^", "", ticker)), ".json")) # ADDED
+    if (!file.exists(cache_file)) stop("Missing frozen Yahoo input: ", cache_file) # ADDED
+    payload <- jsonlite::fromJSON(cache_file, simplifyVector = FALSE) # ADDED
+  } else { # ADDED
+    url <- paste0( # ADDED
+      "https://query1.finance.yahoo.com/v8/finance/chart/", URLencode(ticker, reserved = TRUE), # ADDED
+      "?period1=", as.numeric(as.POSIXct(as.Date(from), tz = "UTC")), # ADDED
+      "&period2=", as.numeric(as.POSIXct(as.Date(to), tz = "UTC")), "&interval=1d" # ADDED
+    ) # ADDED
+    payload <- jsonlite::fromJSON( # ADDED
+      curl::curl(url, handle = curl::new_handle(useragent = "Mozilla/5.0")), # ADDED
+      simplifyVector = FALSE # ADDED
+    ) # ADDED
+  } # ADDED
+  if (!length(payload$chart$result)) stop("Yahoo returned no price data for ", ticker) # ADDED
+  raw <- payload$chart$result[[1]] # ADDED
+  exchange_tz <- raw$meta$exchangeTimezoneName # ADDED
+  timestamps <- as.POSIXct(unlist(raw$timestamp), origin = "1970-01-01", tz = exchange_tz) # ADDED
+  df <- data.frame( # ADDED
+    Date = as.Date(timestamps, tz = exchange_tz), # ADDED
+    Close = vapply(raw$indicators$quote[[1]]$close, # ADDED
+                   function(x) if (is.null(x)) NA_real_ else as.numeric(x), numeric(1)) # ADDED
+  ) # ADDED
+  df <- df[df$Date >= as.Date(from) & df$Date < as.Date(to), ] # ADDED
+  na.omit(df) # ADDED
+} # ADDED
+
 fetch_stock_data <- function(ticker,
                              years = 5,
                              frequency = c("daily", "weekly", "monthly"),
@@ -49,27 +85,27 @@ fetch_stock_data <- function(ticker,
                              save_dir = "dataset/raw") {
   frequency <- match.arg(frequency)
   from_date <- Sys.Date() - 365 * years
-  env <- new.env()
-
-  suppressWarnings(
-    getSymbols(
-      ticker,
-      src = "yahoo",
-      from = from_date,
-      env = env,
-      auto.assign = TRUE
-    )
-  )
-
-  stored_name <- ls(env)[1]
-  raw <- env[[stored_name]]
-
-  df <- data.frame(
-    Date  = as.Date(index(raw)),   # FIXED (removed normalize wrapper)
-    Close = as.numeric(Cl(raw))
-  )
-
-  df <- na.omit(df)
+  # [ISS-01]/[ISS-02] 02_Bubble_Detection_Pipeline.r - Before (original lines 52-72):
+  # BS: Use the exchange-local Yahoo dates and retain daily prices before weekly or monthly aggregation.
+  # env <- new.env() # REMOVED
+  # suppressWarnings( # REMOVED
+  # getSymbols( # REMOVED
+  # ticker, # REMOVED
+  # src = "yahoo", # REMOVED
+  # from = from_date, # REMOVED
+  # env = env, # REMOVED
+  # auto.assign = TRUE # REMOVED
+  # ) # REMOVED
+  # ) # REMOVED
+  # stored_name <- ls(env)[1] # REMOVED
+  # raw <- env[[stored_name]] # REMOVED
+  # df <- data.frame( # REMOVED
+  # Date  = as.Date(index(raw)),   # FIXED (removed normalize wrapper) # REMOVED
+  # Close = as.numeric(Cl(raw)) # REMOVED
+  # ) # REMOVED
+  # df <- na.omit(df) # REMOVED
+  df <- fetch_yahoo_prices(ticker, from = from_date) # ADDED
+  daily_df <- df # ADDED
 
   if (frequency == "weekly") {
     df <- df %>%
@@ -91,6 +127,9 @@ fetch_stock_data <- function(ticker,
   df$log_return <- c(NA, diff(df$log_price))
 
   attr(df, "ticker") <- ticker
+  # [ISS-02] 02_Bubble_Detection_Pipeline.r - Before (after original line 93):
+  # BS: Carry the daily observations forward so monthly models can use the actual month-end price.
+  attr(df, "daily_data") <- daily_df # ADDED
 
   # ---- SAVE (raw fetched data) ----
   if (save_csv) {

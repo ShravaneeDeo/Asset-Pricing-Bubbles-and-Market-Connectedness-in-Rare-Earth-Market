@@ -1,8 +1,6 @@
-# ============================================================
-# 03_China_RareEarth.r
+# 03. China_RareEarth
 # China Rare Earth Price Index:
 # EDA + RADF Bubble Detection + Granger Causality
-# ============================================================
 
 library(readxl)
 library(dplyr)
@@ -44,6 +42,10 @@ read_china_rare_earth_prices <- function(file,
     arrange(Date) %>%
     filter(Date >= as.Date(start_date))
 
+  # [ISS-02] 03_China_RareEarth.r - Before (after original line 46):
+  # BS: Retain the Chinese daily series before weekly aggregation can discard month-end observations.
+  daily_df <- df # ADDED
+
   if (frequency == "weekly") {
     df <- df %>%
       mutate(Period = as.Date(cut(Date, breaks="week"))) %>%
@@ -61,11 +63,18 @@ read_china_rare_earth_prices <- function(file,
       dplyr::select(Date, price)
   }
 
-  df %>%
+  # [ISS-02] 03_China_RareEarth.r - Before (original lines 64):
+  # BS: Store the transformed series so its daily-data attribute can be attached before returning it.
+  # df %>% # MODIFIED
+  df <- df %>% # MODIFIED
     mutate(
       log_price = log(price),
       log_return = c(NA, diff(log_price))
     )
+  # [ISS-02] 03_China_RareEarth.r - Before (after original line 68):
+  # BS: Attach the original daily observations and return the series for later monthly aggregation.
+  attr(df, "daily_data") <- daily_df # ADDED
+  df # ADDED
 }
 
 # ============================================================
@@ -191,7 +200,13 @@ run_china_granger_vs_equity <- function(price_df,
       equity_return = log_return
     )
 
-  commodity_monthly <- price_df %>%
+  # [ISS-02] 03_China_RareEarth.r - Before (original lines 194):
+  # BS: Calculate Granger monthly prices from daily observations when available, preserving the fallback for existing inputs.
+  # commodity_monthly <- price_df %>% # MODIFIED
+  commodity_daily <- attr(price_df, "daily_data") # ADDED
+  if (is.null(commodity_daily)) commodity_daily <- price_df # ADDED
+
+  commodity_monthly <- commodity_daily %>% # MODIFIED
     mutate(Month = as.Date(cut(Date, "month"))) %>%
     group_by(Month) %>%
     slice_tail(n = 1) %>%
