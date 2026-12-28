@@ -1,0 +1,31 @@
+"Series","Weights","Method","Start","End","Peak","Weeks","MaxBSADF"
+"LYC.AX","normal","Monte Carlo",2025-10-17,2025-10-31,2025-10-17,3,1.87589478683501
+"S&P 500","normal","Monte Carlo",2018-01-26,2018-02-02,2018-01-26,2,2.49215972353285
+"S&P GSCI","normal","Monte Carlo",2020-04-03,2020-04-09,2020-04-03,2,1.28070018854343
+"S&P GSCI","normal","Wild bootstrap",2026-03-27,2026-04-10,2026-04-02,3,1.63002994814239
+"China REPI","normal","Monte Carlo",2017-07-02,2017-10-15,2017-08-13,15,5.7258918760117
+"China REPI","normal","Monte Carlo",2020-12-13,2020-12-20,2020-12-13,2,1.23032737821739
+"China REPI","normal","Monte Carlo",2021-01-31,2021-04-25,2021-03-07,13,3.93633111639406
+"China REPI","normal","Monte Carlo",2021-11-21,2022-04-10,2022-02-20,21,2.8539258631232
+"China REPI","normal","Monte Carlo",2026-03-08,2026-03-15,2026-03-08,2,1.9473698520188
+"China REPI","normal","Wild bootstrap",2017-07-02,2017-09-24,2017-08-13,13,5.7258918760117
+"China REPI","normal","Wild bootstrap",2021-01-31,2021-04-29,2021-03-07,14,3.93633111639406
+"China REPI","normal","Wild bootstrap",2021-10-31,2022-07-17,2022-02-20,38,2.8539258631232
+"China REPI","normal","Wild bootstrap",2023-05-07,2023-05-28,2023-05-07,4,1.33802546793013
+"China REPI","normal","Wild bootstrap",2024-02-18,2024-04-07,2024-03-03,8,1.0766214823843
+"China REPI","normal","Wild bootstrap",2026-03-01,2026-03-15,2026-03-01,3,2.70176621710277
+"LYC.AX","rademacher","Monte Carlo",2025-10-17,2025-10-31,2025-10-17,3,1.87589478683501
+"S&P 500","rademacher","Monte Carlo",2018-01-26,2018-02-02,2018-01-26,2,2.49215972353285
+"S&P GSCI","rademacher","Monte Carlo",2020-04-03,2020-04-09,2020-04-03,2,1.28070018854343
+"S&P GSCI","rademacher","Wild bootstrap",2026-04-02,2026-04-10,2026-04-02,2,1.63002994814239
+"China REPI","rademacher","Monte Carlo",2017-07-02,2017-10-15,2017-08-13,15,5.7258918760117
+"China REPI","rademacher","Monte Carlo",2020-12-13,2020-12-20,2020-12-13,2,1.23032737821739
+"China REPI","rademacher","Monte Carlo",2021-01-31,2021-04-25,2021-03-07,13,3.93633111639406
+"China REPI","rademacher","Monte Carlo",2021-11-21,2022-04-10,2022-02-20,21,2.8539258631232
+"China REPI","rademacher","Monte Carlo",2026-03-08,2026-03-15,2026-03-08,2,1.9473698520188
+"China REPI","rademacher","Wild bootstrap",2017-07-02,2017-09-24,2017-08-13,13,5.7258918760117
+"China REPI","rademacher","Wild bootstrap",2021-01-31,2021-04-29,2021-03-07,14,3.93633111639406
+"China REPI","rademacher","Wild bootstrap",2021-10-31,2022-07-17,2022-02-20,38,2.8539258631232
+"China REPI","rademacher","Wild bootstrap",2023-05-07,2023-05-28,2023-05-07,4,1.33802546793013
+"China REPI","rademacher","Wild bootstrap",2024-02-07,2024-04-07,2024-03-03,9,1.0766214823843
+"China REPI","rademacher","Wild bootstrap",2026-03-01,2026-03-15,2026-03-01,3,2.70176621710277

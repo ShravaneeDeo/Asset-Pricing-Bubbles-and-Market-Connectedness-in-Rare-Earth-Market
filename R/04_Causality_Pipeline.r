@@ -1,5 +1,3 @@
-# 04. Causality Pipeline: Diebold-Yilmaz connectedness analysis of commodity and equity returns.
-
 library(dplyr)
 library(quantmod)
 library(vars)
@@ -7,56 +5,42 @@ library(ConnectednessApproach)
 library(ggplot2)
 library(zoo)
 
+source("R/00_Date_Config.R", encoding = "UTF-8")
+if (!exists("fetch_yahoo_prices", mode = "function")) {
+  source("R/02_Bubble_Detection_Pipeline.R", encoding = "UTF-8")
+}
+
 fetch_control_monthly <- function(ticker,
-                                  from = as.Date("2016-01-01"),
+                                  from = SAMPLE_START,
+                                  to = SAMPLE_END,
                                   src = "yahoo") {
-  # [ISS-01]/[ISS-07] 04_Causality_Pipeline.r - Before (original lines 11-29):
-  # BS: Use the same exchange-local Yahoo reader for control prices before monthly aggregation.
-  # env <- new.env() # REMOVED
-  # suppressWarnings( # REMOVED
-  # getSymbols( # REMOVED
-  # ticker, # REMOVED
-  # src = src, # REMOVED
-  # from = from, # REMOVED
-  # env = env, # REMOVED
-  # auto.assign = TRUE # REMOVED
-  # ) # REMOVED
-  # ) # REMOVED
-  # stored <- ls(env)[1] # REMOVED
-  # raw <- env[[stored]] # REMOVED
-  # data.frame( # REMOVED
-  # Date = as.Date(index(raw)), # REMOVED
-  # Close = as.numeric(Cl(raw)) # REMOVED
-  # ) %>% # REMOVED
-  if (src != "yahoo") stop("fetch_control_monthly currently supports Yahoo prices only.") # ADDED
-  fetch_yahoo_prices(ticker, from = from) %>% # ADDED
-    na.omit() %>%
-    mutate(Month = as.Date(cut(Date, "month"))) %>%
-    group_by(Month) %>%
-    slice_tail(n = 1) %>%
-    ungroup() %>%
-    arrange(Month) %>%
-    transmute(
-      Month,
-      return = c(NA, diff(log(Close)))
-    ) %>%
-    na.omit()
+  if (src == "yahoo") {
+    return(fetch_yahoo_prices(ticker, from = from, to = to) %>%
+      mutate(Month = as.Date(cut(Date, "month"))) %>%
+      group_by(Month) %>% slice_tail(n = 1) %>% ungroup() %>% arrange(Month) %>%
+      transmute(Month, return = c(NA, diff(log(Close)))) %>% na.omit())
+  }
+  stop("fetch_control_monthly currently supports Yahoo prices only.")
 }
 
 fetch_fred_monthly <- function(ticker,
-                               from = as.Date("2016-01-01")) {
+                               from = SAMPLE_START,
+                               to = SAMPLE_END) {
   suppressWarnings(getSymbols(ticker, src = "FRED"))
   raw <- get(ticker)
 
   data.frame(
-    # [ISS-07] 04_Causality_Pipeline.r - Before (original lines 49):
-    # BS: Call zoo::index explicitly so exuber::index cannot change the FRED date conversion.
-    # Date = as.Date(index(raw)), # MODIFIED
-    Date = as.Date(zoo::index(raw)), # MODIFIED
+    Date = as.Date(zoo::index(raw)),
     value = as.numeric(raw)
   ) %>%
     na.omit() %>%
-    filter(Date >= from) %>%
+    # FRED monthly observations are timestamped on the first of each month.
+    # Use the first calendar day of `from` so a mid-month sample start does
+    # not drop the entire first month before monthly returns are formed.
+    filter(
+      Date >= as.Date(format(as.Date(from), "%Y-%m-01")),
+      Date <= as.Date(to)
+    ) %>%
     mutate(Month = as.Date(cut(Date, "month"))) %>%
     group_by(Month) %>%
     slice_tail(n = 1) %>%
@@ -72,24 +56,31 @@ fetch_fred_monthly <- function(ticker,
 build_dy_dataset <- function(commodity_df,
                              equity_df,
                              equity_label = "equity",
-                             from = as.Date("2016-01-01"),
-                             save_data = TRUE,
-                             data_dir = "dataset/processed") {
+                             from = SAMPLE_START,
+                             to = SAMPLE_END) {
   cat("\nDownloading control variables...\n")
 
-  sp500 <- fetch_control_monthly("^GSPC", from = from)
+  # Benchmarks are the same indices that are tested for bubbles
+  # (and described in the Data chapter), not ETF proxies.
+  sp500 <- fetch_control_monthly("^GSPC", from = from, to = to)
+  gsci <- fetch_control_monthly("^SPGSCI", from = from, to = to)
+  metals <- fetch_fred_monthly("PMETAINDEXM", from = from, to = to)
 
-gsci <- fetch_control_monthly("^SPGSCI", from = from)
+  commodity_daily <- attr(commodity_df, "daily_data")
+  if (!is.null(commodity_daily)) commodity_df <- commodity_daily
+  equity_daily <- attr(equity_df, "daily_data")
+  if (!is.null(equity_daily)) equity_df <- equity_daily
 
-metals <- fetch_fred_monthly("PMETAINDEXM", from = from)
-  # [ISS-02] 04_Causality_Pipeline.r - Before (after original line 78):
-  # BS: Use retained daily equity and commodity inputs so monthly returns include the actual month-end observations.
+  commodity_df <- commodity_df %>%
+    filter(Date >= as.Date(from), Date <= as.Date(to))
+  equity_df <- equity_df %>% filter(Date >= as.Date(from), Date <= as.Date(to))
 
-  # Monthly models must use actual month-end observations from daily inputs.
-  commodity_daily <- attr(commodity_df, "daily_data") # ADDED
-  if (!is.null(commodity_daily)) commodity_df <- commodity_daily # ADDED
-  equity_daily <- attr(equity_df, "daily_data") # ADDED
-  if (!is.null(equity_daily)) equity_df <- equity_daily # ADDED
+  equity_start <- if (equity_label == "MP") {
+    max(as.Date(from), as.Date("2020-11-18"))
+  } else {
+    max(as.Date(from), sample_start_for(equity_label))
+  }
+  equity_df <- equity_df %>% filter(Date >= equity_start)
 
   commodity_monthly <- commodity_df %>%
     mutate(Month = as.Date(cut(Date, "month"))) %>%
@@ -134,15 +125,6 @@ metals <- fetch_fred_monthly("PMETAINDEXM", from = from)
 
   if (nrow(merged) < 40) {
     warning("Merged DY dataset is small. Consider fewer variables or a later start date.")
-  }
-
-  # ---- SAVE (processed merged DY dataset) ----
-  if (save_data) {
-    dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
-    label_clean <- gsub("\\.", "_", gsub("\\^", "", equity_label))
-    file_path <- file.path(data_dir, paste0("dy_merged_", label_clean, ".csv"))
-    write.csv(merged, file_path, row.names = FALSE)
-    cat("Saved merged DY dataset to:", file_path, "\n")
   }
 
   merged
@@ -341,11 +323,48 @@ run_dy_rolling <- function(df,
     nfore = n_ahead,
     model = "VAR",
     connectedness = "Time",
-    window.size = window
+    # ConnectednessApproach's rolling implementation uses the requested
+    # window.size with the VAR lag observations reserved for initialization.
+    # The first-window re-estimation in the current sample matched rows 1:47
+    # when window=48 and p=1; add p so the effective estimation window is 48.
+    window.size = window + p
   )
 
   roll_df <- extract_tci_series(ca, dates = df$Month)
   net_df <- extract_net_series(ca, dates = df$Month, ret_cols = ret_cols)
+
+  # Diagnose the package's effective first rolling-window length by
+  # re-estimating the first TCI with exactly 47, 48 and 49 input rows.
+  # It should now report `window` input rows; delete after one clean run.
+  if (nrow(roll_df) > 0L) {
+    first_tci <- roll_df$TCI[[1L]]
+    candidate_n <- intersect(c(47L, 48L, 49L), seq_len(nrow(ret_zoo)))
+    first_window_check <- lapply(candidate_n, function(n_obs) {
+      ca_n <- ConnectednessApproach::ConnectednessApproach(
+        ret_zoo[seq_len(n_obs), ],
+        nlag = p,
+        nfore = n_ahead,
+        model = "VAR",
+        connectedness = "Time"
+      )
+      data.frame(
+        Input_rows = n_obs,
+        Static_TCI = as.numeric(ca_n$TCI)[1L],
+        Difference_from_first_rolling_TCI =
+          abs(as.numeric(ca_n$TCI)[1L] - first_tci)
+      )
+    })
+    first_window_check <- do.call(rbind, first_window_check)
+    closest_n <- first_window_check$Input_rows[
+      which.min(first_window_check$Difference_from_first_rolling_TCI)
+    ]
+    cat("\nFirst rolling-window re-estimation check (rows 1:n):\n")
+    print(first_window_check, row.names = FALSE)
+    cat(sprintf(
+      "Closest match to first rolling TCI: %d input rows.\n",
+      closest_n
+    ))
+  }
 
   if (!is.null(net_df)) {
     roll_df <- roll_df %>% left_join(net_df, by = "Date")
@@ -368,8 +387,8 @@ run_dy_rolling <- function(df,
 
   print(p_tci)
 
-  # ---- SAVE ----
   if (!is.null(save_path)) {
+    dir.create(dirname(save_path), recursive = TRUE, showWarnings = FALSE)
     ggsave(save_path, plot = p_tci, width = 8, height = 5, dpi = 300)
     cat("Saved rolling TCI plot to:", save_path, "\n")
   }
@@ -412,15 +431,11 @@ run_irf <- function(dy_static,
     main = sprintf("IRF: %s shock -> %s response", impulse_var, response_var)
   )
 
-  # ---- SAVE ----
-  # NOTE: plot(irf_obj) uses BASE R graphics (not ggplot), so ggsave()
-  # does not work here. Re-render into a PNG device instead.
   if (!is.null(save_path)) {
+    dir.create(dirname(save_path), recursive = TRUE, showWarnings = FALSE)
     png(save_path, width = 8, height = 5, units = "in", res = 300)
-    plot(
-      irf_obj,
-      main = sprintf("IRF: %s shock -> %s response", impulse_var, response_var)
-    )
+    plot(irf_obj,
+         main = sprintf("IRF: %s shock -> %s response", impulse_var, response_var))
     dev.off()
     cat("Saved IRF plot to:", save_path, "\n")
   }
@@ -431,26 +446,23 @@ run_irf <- function(dy_static,
 run_dy_pipeline <- function(commodity_df,
                             equity_df,
                             equity_label = "equity",
-                            from = as.Date("2016-01-01"),
+                            from = SAMPLE_START,
+                            to = SAMPLE_END,
                             n_ahead = 10,
                             lag_max = 6,
                             rolling_window = 36,
                             run_rolling = TRUE,
                             run_impulse_response = TRUE,
                             save_plots = FALSE,
-                            plot_dir = "R/figures",
-                            save_data = TRUE,
-                            data_dir = "dataset/processed") {
-
-  # ---- SAVE: build plot file paths if save_plots = TRUE ----
+                            plot_dir = "R/Figures") {
   if (save_plots) {
     dir.create(plot_dir, recursive = TRUE, showWarnings = FALSE)
-    label_clean  <- gsub("\\.", "_", gsub("\\^", "", equity_label))
+    label_clean <- gsub("[^A-Za-z0-9]+", "_", equity_label)
     rolling_path <- file.path(plot_dir, paste0(label_clean, "_rolling_tci.png"))
-    irf_path     <- file.path(plot_dir, paste0(label_clean, "_irf.png"))
+    irf_path <- file.path(plot_dir, paste0(label_clean, "_irf.png"))
   } else {
     rolling_path <- NULL
-    irf_path     <- NULL
+    irf_path <- NULL
   }
 
   df <- build_dy_dataset(
@@ -458,8 +470,7 @@ run_dy_pipeline <- function(commodity_df,
     equity_df = equity_df,
     equity_label = equity_label,
     from = from,
-    save_data = save_data,
-    data_dir = data_dir
+    to = to
   )
 
   dy_static <- run_dy_static(
@@ -481,11 +492,8 @@ run_dy_pipeline <- function(commodity_df,
 
   irf_obj <- NULL
   if (run_impulse_response) {
-    irf_obj <- run_irf(
-      dy_static,
-      impulse_var = "commodity_ret",
-      save_path = irf_path
-    )
+    irf_obj <- run_irf(dy_static, impulse_var = "commodity_ret",
+                       save_path = irf_path)
   }
 
   list(
@@ -495,3 +503,4 @@ run_dy_pipeline <- function(commodity_df,
     irf = irf_obj
   )
 }
+

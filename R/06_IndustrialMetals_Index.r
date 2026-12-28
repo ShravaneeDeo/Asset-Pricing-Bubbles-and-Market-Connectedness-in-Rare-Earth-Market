@@ -1,6 +1,4 @@
-# ============================================================
-# EDA: INDUSTRIAL METALS INDEX
-# ============================================================
+# 06.EDA: INDUSTRIAL METALS INDEX
 
 library(quantmod)
 library(dplyr)

@@ -1,5 +1,7 @@
+
 # ============================================================
 # LYNAS RARE EARTHS (LYC.AX)
+# Sample period: July 2016 – July 2026
 # ============================================================
 
 import yfinance as yf
@@ -8,7 +10,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 import os
 
-# Directories
+# ============================================================
+# DIRECTORIES
+# ============================================================
+
 data_dir = "Python/Data/LYC"
 fig_dir = "Python/Figures/LYC"
 
@@ -21,13 +26,18 @@ os.makedirs(fig_dir, exist_ok=True)
 
 ticker = yf.Ticker("LYC.AX")
 
-# Download 10 years of historical data
-df = ticker.history(period="10y")
+df = ticker.history(
+    start="2016-07-01",
+    end="2026-08-01",
+    auto_adjust=False
+)
 
-# Save raw data
+if df.empty:
+    raise ValueError("No LYC data downloaded.")
+
 df.to_csv(os.path.join(data_dir, "LYC.csv"))
 
-print("LYC.csv saved successfully!")
+print("LYC raw data downloaded successfully.")
 
 # ============================================================
 # LOAD DATA
@@ -35,7 +45,6 @@ print("LYC.csv saved successfully!")
 
 df = pd.read_csv(os.path.join(data_dir, "LYC.csv"))
 
-# Inspect data
 print(df.head())
 print(df.info())
 
@@ -47,36 +56,38 @@ df["Date"] = pd.to_datetime(df["Date"], utc=True)
 
 df = df.set_index("Date")
 
-# Remove duplicate dates
-df = df[~df.index.duplicated()]
+df = df[~df.index.duplicated(keep="first")]
 
-# Standardize column names
 df.columns = [
     col.strip().lower().replace(" ", "_")
     for col in df.columns
 ]
 
-# Numeric columns
 numeric_cols = [
-    "open",
-    "high",
-    "low",
-    "close",
-    "volume",
-    "dividends",
-    "stock_splits"
+    "open", "high", "low", "close", "volume",
+    "dividends", "stock_splits"
 ]
 
-# Interpolate missing values
-df[numeric_cols] = df[numeric_cols].interpolate(
-    method="linear"
-)
+for col in numeric_cols:
+    if col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
 
-# Check missing values
+print("\nMissing values:")
 print(df.isna().sum())
 
+df = df.dropna(subset=["close"])
+
 # ============================================================
-# CALCULATE LOG RETURNS
+# SAMPLE PERIOD CHECK
+# ============================================================
+
+print("\nActual sample period:")
+print("Start:", df.index.min())
+print("End:", df.index.max())
+print("Observations:", len(df))
+
+# ============================================================
+# CALCULATE DAILY LOG RETURNS
 # ============================================================
 
 df["log_return"] = np.log(
@@ -85,8 +96,8 @@ df["log_return"] = np.log(
 
 df_returns = df["log_return"].dropna()
 
-print(df_returns.head())
-
+print("\nDaily log-return statistics:")
+print("Observations:", len(df_returns))
 print("Mean return:", df_returns.mean())
 print("Volatility:", df_returns.std())
 
@@ -98,7 +109,7 @@ df.to_csv(
     os.path.join(data_dir, "LYC_cleaned.csv")
 )
 
-print("Cleaned LYC CSV saved!")
+print("\nCleaned LYC data saved.")
 
 # ============================================================
 # PLOT: LYC CLOSE PRICE
@@ -110,19 +121,17 @@ df["close"].plot()
 
 plt.title("LYC Close Price")
 plt.xlabel("Date")
-plt.ylabel("Price")
+plt.ylabel("Price (AUD)")
 
 plt.tight_layout()
 
 plt.savefig(
-    os.path.join(
-        fig_dir,
-        "LYC_close_price.png"
-    ),
+    os.path.join(fig_dir, "LYC_close_price.png"),
     dpi=300
 )
 
 plt.show()
+plt.close()
 
 # ============================================================
 # PLOT: LYC DAILY LOG RETURNS
@@ -139,13 +148,11 @@ plt.ylabel("Log Return")
 plt.tight_layout()
 
 plt.savefig(
-    os.path.join(
-        fig_dir,
-        "LYC_daily_log_returns.png"
-    ),
+    os.path.join(fig_dir, "LYC_daily_log_returns.png"),
     dpi=300
 )
 
 plt.show()
+plt.close()
 
-print("LYC figures saved to:", fig_dir)
+print("\nLYC figures saved to:", fig_dir)

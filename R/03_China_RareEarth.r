@@ -1,7 +1,3 @@
-# 03. China_RareEarth
-# China Rare Earth Price Index:
-# EDA + RADF Bubble Detection + Granger Causality
-
 library(readxl)
 library(dplyr)
 library(ggplot2)
@@ -10,19 +6,15 @@ library(lmtest)
 
 source("R/01_Detect_Bubbles.R", encoding = "UTF-8")
 source("R/02_Bubble_Detection_Pipeline.R", encoding = "UTF-8")
-
-
-# ============================================================
-# READ CHINA RARE EARTH DATA
-# ============================================================
+source("R/00_Date_Config.R", encoding = "UTF-8")
 
 read_china_rare_earth_prices <- function(file,
                                          date_col = "Date",
                                          price_col = "Price",
                                          sheet = 1,
-                                         start_date = "2011-01-01",
+                                         start_date = SAMPLE_START,
+                                         end_date = SAMPLE_END,
                                          frequency = c("daily", "weekly", "monthly")) {
-
   frequency <- match.arg(frequency)
 
   if (grepl("\\.xlsx?$", file, ignore.case = TRUE)) {
@@ -31,83 +23,51 @@ read_china_rare_earth_prices <- function(file,
     raw <- read.csv(file, stringsAsFactors = FALSE)
   }
 
+  if (!all(c(date_col, price_col) %in% names(raw))) {
+    stop(
+      "Could not find date_col and price_col in the file. Available columns are:\n",
+      paste(names(raw), collapse = ", ")
+    )
+  }
+
   df <- raw %>%
     transmute(
       Date = normalize_price_dates(.data[[date_col]]),
       price = as.numeric(.data[[price_col]])
     ) %>%
-    filter(!is.na(Date),
-           !is.na(price),
-           price > 0) %>%
+    filter(!is.na(Date), !is.na(price), price > 0) %>%
     arrange(Date) %>%
-    filter(Date >= as.Date(start_date))
+    filter(Date >= as.Date(start_date), Date <= as.Date(end_date))
 
-  # [ISS-02] 03_China_RareEarth.r - Before (after original line 46):
-  # BS: Retain the Chinese daily series before weekly aggregation can discard month-end observations.
-  daily_df <- df # ADDED
+  daily_df <- df
 
   if (frequency == "weekly") {
     df <- df %>%
-      mutate(Period = as.Date(cut(Date, breaks="week"))) %>%
+      mutate(Period = as.Date(cut(Date, breaks = "week"))) %>%
       group_by(Period) %>%
-      slice_tail(n=1) %>%
+      slice_tail(n = 1) %>%
       ungroup() %>%
       dplyr::select(Date, price)
-
   } else if (frequency == "monthly") {
     df <- df %>%
-      mutate(Period = as.Date(cut(Date, breaks="month"))) %>%
+      mutate(Period = as.Date(cut(Date, breaks = "month"))) %>%
       group_by(Period) %>%
-      slice_tail(n=1) %>%
+      slice_tail(n = 1) %>%
       ungroup() %>%
       dplyr::select(Date, price)
   }
 
-  # [ISS-02] 03_China_RareEarth.r - Before (original lines 64):
-  # BS: Store the transformed series so its daily-data attribute can be attached before returning it.
-  # df %>% # MODIFIED
-  df <- df %>% # MODIFIED
+  df <- df %>%
     mutate(
       log_price = log(price),
       log_return = c(NA, diff(log_price))
     )
-  # [ISS-02] 03_China_RareEarth.r - Before (after original line 68):
-  # BS: Attach the original daily observations and return the series for later monthly aggregation.
-  attr(df, "daily_data") <- daily_df # ADDED
-  df # ADDED
+
+  attr(df, "ticker") <- "China rare earth price"
+  attr(df, "daily_data") <- daily_df
+  attr(df, "frequency") <- frequency
+  df
 }
-
-# ============================================================
-# EDA: CHINA RARE EARTH PRICE INDEX
-# ============================================================
-
-run_china_rare_earth_eda <- function(price_df,
-                                     frequency = "weekly") {
-
-  # Remove missing returns
-  returns <- price_df$log_return
-  returns <- returns[is.finite(returns)]
-
-  cat("\n--- EDA: China Rare Earth Price Index ---\n")
-  cat("Data frequency:", frequency, "\n")
-  cat("Observations:", nrow(price_df), "\n")
-  cat("Start date  :", as.character(min(price_df$Date, na.rm = TRUE)), "\n")
-  cat("End date    :", as.character(max(price_df$Date, na.rm = TRUE)), "\n")
-  cat("Mean return :", mean(returns, na.rm = TRUE), "\n")
-  cat("Volatility  :", sd(returns, na.rm = TRUE), "\n")
-
-  invisible(list(
-    observations = nrow(price_df),
-    start_date = min(price_df$Date, na.rm = TRUE),
-    end_date = max(price_df$Date, na.rm = TRUE),
-    mean_return = mean(returns, na.rm = TRUE),
-    volatility = sd(returns, na.rm = TRUE)
-  ))
-}
-
-# ============================================================
-# RADF BUBBLE DETECTION
-# ============================================================
 
 run_china_rare_earth_radf <- function(price_df,
                                       nrep = 1000,
@@ -117,22 +77,23 @@ run_china_rare_earth_radf <- function(price_df,
                                       min_duration = NULL,
                                       cache_cv = TRUE,
                                       cache_dir = "R/cache") {
-
   if (is.null(min_duration)) {
     min_duration <- window
   }
 
   cat("\n--- China rare earth price series ---\n")
   cat("Observations:", nrow(price_df), "\n")
-  cat("Start:", as.character(min(price_df$Date)), "\n")
-  cat("End:",   as.character(max(price_df$Date)), "\n")
+  cat("Start date  :", as.character(min(price_df$Date)), "\n")
+  cat("End date    :", as.character(max(price_df$Date)), "\n")
+  cat("Mean return :", mean(price_df$log_return, na.rm = TRUE), "\n")
+  cat("Volatility  :", sd(price_df$log_return, na.rm = TRUE), "\n")
 
   y <- na.omit(price_df$log_price)
+  n_obs <- length(y)
 
   radf_obj <- radf(y)
-
   cv <- get_radf_cv(
-    n_obs = length(y),
+    n_obs = n_obs,
     nrep = nrep,
     seed = seed,
     cache_cv = cache_cv,
@@ -141,9 +102,13 @@ run_china_rare_earth_radf <- function(price_df,
 
   sadf_stat <- as.numeric(radf_obj$sadf)
   gsadf_stat <- as.numeric(radf_obj$gsadf)
+  sadf_cv <- tail(extract_cv95(cv$sadf), 1)
+  gsadf_cv <- tail(extract_cv95(cv$gsadf), 1)
 
-  cat("\nSADF:", sadf_stat)
-  cat("\nGSADF:", gsadf_stat, "\n")
+  cat("\nSADF :", sadf_stat, "\n")
+  cat("GSADF:", gsadf_stat, "\n")
+  cat("SADF 95% CV :", sadf_cv, "\n")
+  cat("GSADF 95% CV:", gsadf_cv, "\n")
 
   out <- detect_bubbles(
     price_df = price_df,
@@ -159,120 +124,147 @@ run_china_rare_earth_radf <- function(price_df,
   cat("\n====================\n")
   cat("CHINA RARE EARTH BUBBLES\n")
   cat("====================\n")
-
   print(out$bubbles)
 
   list(
-    radf_obj           = radf_obj,
-    cv                 = cv,
-    sadf               = sadf_stat,
-    gsadf              = gsadf_stat,
-    bubbles            = out$bubbles,
-    explosive_episodes = out$explosive_episodes,
-    series             = out$series
+    radf_obj = radf_obj,
+    cv = cv,
+    sadf = sadf_stat,
+    gsadf = gsadf_stat,
+    sadf_cv95 = sadf_cv,
+    gsadf_cv95 = gsadf_cv,
+    bubbles = out$bubbles,
+    series = out$series
   )
 }
-
-
-
-# ============================================================
-# GRANGER CAUSALITY
-# ============================================================
 
 run_china_granger_vs_equity <- function(price_df,
                                         equity_ticker = "LYC.AX",
-                                        max_lag = 6) {
+                                        max_lag = 6,
+                                        from = SAMPLE_START,
+                                        to = SAMPLE_END) {
+  # Use the listing date for later-listed equities such as MP. For MP this is
+  # 2020-11-18; the weekly bubble sample separately starts on 2020-11-20.
+  equity_from <- max(as.Date(from), listing_date_for(equity_ticker))
 
-  equity <- fetch_stock_data(
+  equity_daily <- fetch_stock_data(
     ticker = equity_ticker,
-    years = 30,
-    frequency = "monthly",
+    from = equity_from,
+    to = to,
+    frequency = "daily",
     save_csv = FALSE
-  ) %>%
-    mutate(Date = as.Date(Date))
+  )
 
-  equity$Date <- as.Date(equity$Date)
-  price_df$Date <- as.Date(price_df$Date)
-
-  equity_monthly <- equity %>%
-    transmute(
-      Month = as.Date(cut(Date, "month")),
-      equity_return = log_return
-    )
-
-  # [ISS-02] 03_China_RareEarth.r - Before (original lines 194):
-  # BS: Calculate Granger monthly prices from daily observations when available, preserving the fallback for existing inputs.
-  # commodity_monthly <- price_df %>% # MODIFIED
-  commodity_daily <- attr(price_df, "daily_data") # ADDED
-  if (is.null(commodity_daily)) commodity_daily <- price_df # ADDED
-
-  commodity_monthly <- commodity_daily %>% # MODIFIED
-    mutate(Month = as.Date(cut(Date, "month"))) %>%
+  # Month-end prices are the last available daily close in each calendar
+  # month. The first listing month has no previous-month return and drops out.
+  equity_monthly <- equity_daily %>%
+    filter(Date >= equity_from, Date <= as.Date(to)) %>%
+    mutate(Month = as.Date(cut(Date, breaks = "month"))) %>%
     group_by(Month) %>%
-    slice_tail(n = 1) %>%
+    slice_max(order_by = Date, n = 1, with_ties = FALSE) %>%
     ungroup() %>%
+    arrange(Month) %>%
     transmute(
       Month,
-      commodity_return = c(NA, diff(log(price)))
-    )
-
-  merged <- inner_join(
-    commodity_monthly,
-    equity_monthly,
-    by = "Month"
-  ) %>%
+      equity_return = c(NA_real_, diff(log(Close)))
+    ) %>%
     na.omit()
 
-  cat("\nMerged observations:", nrow(merged), "\n")
-
-  for (lag in seq_len(max_lag)) {
-    gt <- grangertest(
-      equity_return ~ commodity_return,
-      order = lag,
-      data = merged
-    )
-
-    cat("\nRare earth -> Equity Lag", lag, "p=", gt$`Pr(>F)`[2])
+  # The China price reader stores the filtered daily observations in this
+  # attribute even when the bubble analysis itself uses weekly data.
+  commodity_daily <- attr(price_df, "daily_data")
+  if (is.null(commodity_daily) || !is.data.frame(commodity_daily)) {
+    if (!identical(attr(price_df, "frequency"), "daily")) {
+      stop(
+        "Daily China observations are required for Granger testing. ",
+        "Pass the result from read_china_rare_earth_prices() so its daily_data is available."
+      )
+    }
+    commodity_daily <- price_df
+  }
+  commodity_daily <- commodity_daily %>%
+    filter(Date >= as.Date(from), Date <= as.Date(to))
+  if (nrow(commodity_daily) == 0L) {
+    stop("No daily China price observations fall within the requested Granger window.")
   }
 
-  for (lag in seq_len(max_lag)) {
-    gt <- grangertest(
-      commodity_return ~ equity_return,
-      order = lag,
-      data = merged
-    )
+  commodity_monthly <- commodity_daily %>%
+    mutate(Period = as.Date(cut(Date, breaks = "month"))) %>%
+    group_by(Period) %>%
+    slice_max(order_by = Date, n = 1, with_ties = FALSE) %>%
+    ungroup() %>%
+    arrange(Period) %>%
+    transmute(
+      Month = Period,
+      commodity_return = c(NA_real_, diff(log(price)))
+    ) %>%
+    na.omit()
 
-    cat("\nEquity -> Rare earth Lag", lag, "p=", gt$`Pr(>F)`[2])
+  cat(sprintf(
+    "China month-end prices: selected from daily observations (%s to %s).\n",
+    as.character(min(commodity_daily$Date)),
+    as.character(max(commodity_daily$Date))
+  ))
+  cat(sprintf(
+    "%s daily price cutoff: %s (listing date: %s).\n",
+    equity_ticker,
+    as.character(equity_from),
+    as.character(listing_date_for(equity_ticker))
+  ))
+
+  merged <- inner_join(commodity_monthly, equity_monthly, by = "Month") %>%
+    na.omit()
+
+  cat(sprintf("\nMerged monthly returns: %d observations\n", nrow(merged)))
+
+  if (nrow(merged) <= max_lag + 2) {
+    warning(
+      "Not enough overlapping monthly observations for Granger causality. ",
+      "Skipping Granger tests."
+    )
+    return(merged)
   }
 
-  list(
-    merged = merged,
-    equity = equity,
-    commodity = commodity_monthly
-  )
+  cat("\n--- China rare earth returns -> equity returns ---\n")
+  for (lag in seq_len(max_lag)) {
+    gt <- grangertest(equity_return ~ commodity_return, order = lag, data = merged)
+    cat(sprintf(
+      "Lag %d: F = %.3f, p = %.4f %s\n",
+      lag,
+      gt$F[2],
+      gt$`Pr(>F)`[2],
+      ifelse(gt$`Pr(>F)`[2] < 0.05, "**", "")
+    ))
+  }
+
+  cat("\n--- Equity returns -> China rare earth returns ---\n")
+  for (lag in seq_len(max_lag)) {
+    gt <- grangertest(commodity_return ~ equity_return, order = lag, data = merged)
+    cat(sprintf(
+      "Lag %d: F = %.3f, p = %.4f %s\n",
+      lag,
+      gt$F[2],
+      gt$`Pr(>F)`[2],
+      ifelse(gt$`Pr(>F)`[2] < 0.05, "**", "")
+    ))
+  }
+
+  merged
 }
-
-
-
-# ============================================================
-# FULL PIPELINE
-# ============================================================
 
 run_china_rare_earth_analysis <- function(file,
                                           date_col = "Date",
                                           price_col = "Price",
                                           sheet = 1,
-                                          start_date = "2011-01-01",
-                                          frequency = c("daily","weekly","monthly"),
+                                          start_date = SAMPLE_START,
+                                          end_date = SAMPLE_END,
+                                          frequency = c("daily", "weekly", "monthly"),
                                           nrep = 1000,
                                           seed = 42,
                                           window = 10,
                                           persistence = 0.8,
                                           min_duration = NULL,
-                                          equity_ticker = "LYC.AX",
-                                          save_data = TRUE,
-                                          data_dir = "dataset/processed") {
-
+                                          equity_ticker = "LYC.AX") {
   frequency <- match.arg(frequency)
 
   price_df <- read_china_rare_earth_prices(
@@ -281,64 +273,9 @@ run_china_rare_earth_analysis <- function(file,
     price_col = price_col,
     sheet = sheet,
     start_date = start_date,
+    end_date = end_date,
     frequency = frequency
   )
-
-  # ---- EDA ----
-  eda_result <- run_china_rare_earth_eda(
-  price_df = price_df,
-  frequency = frequency
-)
-
-cat("\n--- EDA: China Rare Earth Price Index ---\n")
-
-cat("Data frequency: weekly\n")
-
-cat(
-  "Observations:",
-  nrow(price_df),
-  "\n"
-)
-
-cat(
-  "Start date  :",
-  as.character(min(price_df$Date, na.rm = TRUE)),
-  "\n"
-)
-
-cat(
-  "End date    :",
-  as.character(max(price_df$Date, na.rm = TRUE)),
-  "\n"
-)
-
-# Calculate returns
-china_returns <- price_df %>%
-  filter(is.finite(log_return)) %>%
-  pull(log_return)
-
-cat(
-  "Mean return :",
-  mean(china_returns, na.rm = TRUE),
-  "\n"
-)
-
-cat(
-  "Volatility  :",
-  sd(china_returns, na.rm = TRUE),
-  "\n"
-)
-
-  # ---- SAVE (processed/cleaned China series) ----
-  if (save_data) {
-    dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
-    file_path <- file.path(
-      data_dir,
-      paste0("china_rare_earth_", frequency, "_", equity_ticker, ".csv")
-    )
-    write.csv(price_df, file_path, row.names = FALSE)
-    cat("Saved processed China rare earth series to:", file_path, "\n")
-  }
 
   radf_result <- run_china_rare_earth_radf(
     price_df = price_df,
@@ -349,130 +286,52 @@ cat(
     min_duration = min_duration
   )
 
-  granger_result <- run_china_granger_vs_equity(
+  granger_data <- run_china_granger_vs_equity(
     price_df = price_df,
-    equity_ticker = equity_ticker
+    equity_ticker = equity_ticker,
+    from = start_date,
+    to = end_date
+  )
+
+  print(
+    ggplot(price_df, aes(Date, price)) +
+      geom_line(colour = "steelblue", linewidth = 0.7) +
+      labs(
+        title = "China Rare Earth Price Series",
+        x = NULL,
+        y = "Price"
+      ) +
+      theme_minimal()
   )
 
   list(
     data = price_df,
     radf = radf_result,
-    granger = granger_result
+    granger_data = granger_data
   )
 }
 
-
-
-# ============================================================
-# PLOTS
-# ============================================================
-
 plot_china_rare_earth_bubbles <- function(price_df, radf_result, save_path = NULL) {
-
-  bubble_df <- radf_result$bubbles %>%
-    mutate(
-      StartDate = as.Date(StartDate),
-      EndDate   = as.Date(EndDate)
-    )
-
+  bubble_df <- radf_result$bubbles
   p <- ggplot(price_df, aes(Date, price)) +
-    geom_line() +
-    geom_rect(
-      data = bubble_df,
-      aes(
-        xmin = StartDate,
-        xmax = EndDate,
-        ymin = -Inf,
-        ymax = Inf
-      ),
-      inherit.aes = FALSE,
-      alpha = 0.2
-    ) +
-    labs(
-      title = "Rare Earth Price Index with Bubble Periods",
-      x = NULL,
-      y = "Price"
-    ) +
+    geom_line(colour = "steelblue", linewidth = 0.7) +
+    labs(title = "Rare Earth Price Index with Bubble Periods",
+         x = NULL, y = "Price") +
     theme_minimal()
 
-  print(p)
+  if (!is.null(bubble_df) && nrow(bubble_df) > 0) {
+    p <- p + geom_rect(
+      data = bubble_df,
+      aes(xmin = StartDate, xmax = EndDate, ymin = -Inf, ymax = Inf),
+      inherit.aes = FALSE, fill = "red", alpha = 0.2
+    )
+  }
 
-  # ---- SAVE ----
+  print(p)
   if (!is.null(save_path)) {
+    dir.create(dirname(save_path), recursive = TRUE, showWarnings = FALSE)
     ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
     cat("Saved China rare earth bubble plot to:", save_path, "\n")
   }
-
-  p
+  invisible(p)
 }
-
-
-
-plot_normalized_comparison <- function(df1, df2, value1, value2, label1, label2, save_path = NULL) {
-
-  normalize <- function(x) 100 * x / x[1]
-
-  d1 <- df1 %>%
-    mutate(Month = as.Date(cut(Date, "month"))) %>%
-    group_by(Month) %>%
-    slice_tail(n = 1) %>%
-    ungroup() %>%
-    dplyr::select(Month, dplyr::all_of(value1))
-
-  d2 <- df2 %>%
-    mutate(Month = as.Date(cut(Date, "month"))) %>%
-    group_by(Month) %>%
-    slice_tail(n = 1) %>%
-    ungroup() %>%
-    dplyr::select(Month, dplyr::all_of(value2))
-
-  plot_df <- inner_join(d1, d2, by = "Month")
-  names(plot_df)[2:3] <- c("series1", "series2")
-
-  plot_df <- plot_df %>%
-    arrange(Month) %>%
-    mutate(
-      series1_norm = normalize(series1),
-      series2_norm = normalize(series2)
-    )
-
-  p <- ggplot(plot_df, aes(Month)) +
-    geom_line(aes(y = series1_norm, colour = label1), linewidth = 0.8) +
-    geom_line(aes(y = series2_norm, colour = label2), linewidth = 0.8) +
-    labs(
-      title = "Normalized Comparison (Base = 100)",
-      y = "Index",
-      x = NULL,
-      colour = NULL
-    ) +
-    theme_minimal()
-
-  print(p)
-
-  # ---- SAVE ----
-  if (!is.null(save_path)) {
-    ggsave(save_path, plot = p, width = 8, height = 5, dpi = 300)
-    cat("Saved normalized comparison plot to:", save_path, "\n")
-  }
-
-  
-}
-
-# ============================================================
-# RUN EDA ONLY
-# ============================================================
-
-
-china_price_df <- read_china_rare_earth_prices(
-  file = "Rare Earth Price Index.csv",
-  date_col = "date",
-  price_col = "Rare.Earth.Price.Index",
-  sheet = 1,
-  start_date = "2016-01-01",
-  frequency = "weekly"
-)
-
-run_china_rare_earth_eda(
-  price_df = china_price_df,
-  frequency = "weekly"
-)
